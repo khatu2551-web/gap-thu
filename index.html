@@ -1,0 +1,2141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chibi Pastel Claw Machine — Find The Right Picture!</title>
+    <!-- Font tròn mềm mại chuẩn tiếng Việt -->
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Fredoka:wght@600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- QRCodeJS & MQTT (kênh dự phòng cho Vercel) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+    <style>
+        :root {
+            --pink-light: #FFD6E8;
+            --pink: #FF9EC4;
+            --pink-deep: #F472B6;
+            --mint-light: #C6F6E8;
+            --mint: #6FE3C1;
+            --sky-light: #CFEAFF;
+            --sky: #7CCBFF;
+            --lavender-light: #E5D4FF;
+            --lavender: #B892FF;
+            --cream: #FFFDF7;
+            --butter: #FFF4C2;
+            --gold: #FFD56B;
+            --outline: #6B4E42;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Nunito', 'Baloo 2', sans-serif;
+            background: linear-gradient(135deg, #FFE4F2 0%, #E0F2FE 50%, #F3E8FF 100%);
+            color: var(--outline);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .font-chibi {
+            font-family: 'Fredoka', 'Baloo 2', sans-serif;
+        }
+
+        /* Khung máy gắp thú 16:9 co giãn mượt trên mọi màn hình */
+        #cabinet {
+            position: relative;
+            width: 100vw;
+            height: 56.25vw;
+            max-height: 100vh;
+            max-width: 177.78vh;
+            background: linear-gradient(180deg, #CFEAFF 0%, #FFE4F2 48%, #FFF4C2 100%);
+            border-radius: 26px;
+            border: 5px solid #FFFFFF;
+            overflow: hidden;
+            box-shadow:
+                0 0 0 4px #FF9EC4,
+                0 20px 55px rgba(155, 114, 155, 0.35);
+        }
+
+        /* Bầu trời pastel, cầu vồng mềm & mây trôi bồng bềnh */
+        .sky-backdrop {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 1;
+            overflow: hidden;
+        }
+        .pastel-rainbow {
+            position: absolute;
+            top: 12%;
+            left: 50%;
+            width: 78%;
+            height: 78%;
+            transform: translateX(-50%);
+            border-radius: 50%;
+            border: 18px solid rgba(255, 158, 196, 0.28);
+            box-shadow:
+                inset 0 0 0 18px rgba(255, 213, 107, 0.28),
+                inset 0 0 0 36px rgba(111, 227, 193, 0.28),
+                inset 0 0 0 54px rgba(124, 203, 255, 0.25),
+                inset 0 0 0 72px rgba(184, 146, 255, 0.22);
+            opacity: 0.9;
+        }
+        .cloud {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.85);
+            border-radius: 999px;
+            filter: drop-shadow(0 6px 10px rgba(184, 146, 255, 0.16));
+            animation: cloudDrift 28s linear infinite;
+        }
+        .cloud::before, .cloud::after {
+            content: '';
+            position: absolute;
+            background: inherit;
+            border-radius: 50%;
+        }
+        .cloud::before { width: 52%; height: 135%; top: -58%; left: 16%; }
+        .cloud::after  { width: 42%; height: 115%; top: -42%; right: 16%; }
+        @keyframes cloudDrift {
+            0%   { transform: translateX(-18%); }
+            50%  { transform: translateX(18%); }
+            100% { transform: translateX(-18%); }
+        }
+
+        .twinkle-star {
+            position: absolute;
+            color: #FFD56B;
+            text-shadow: 0 0 8px #FFFFFF;
+            animation: twinkle 2.4s ease-in-out infinite;
+        }
+        @keyframes twinkle {
+            0%, 100% { transform: scale(0.85) rotate(0deg); opacity: 0.55; }
+            50%      { transform: scale(1.22) rotate(18deg); opacity: 1; }
+        }
+
+        /* Viền kính bóng nhẹ 2 bên tủ máy */
+        .side-glass {
+            position: absolute;
+            top: 9%;
+            bottom: 11%;
+            width: 5.5%;
+            pointer-events: none;
+            z-index: 4;
+        }
+        .side-glass.left {
+            left: 0;
+            background: linear-gradient(90deg, rgba(124, 203, 255, 0.42), rgba(255, 255, 255, 0.12));
+            border-right: 3px solid rgba(255, 255, 255, 0.85);
+        }
+        .side-glass.right {
+            right: 0;
+            background: linear-gradient(270deg, rgba(255, 158, 196, 0.42), rgba(255, 255, 255, 0.12));
+            border-left: 3px solid rgba(255, 255, 255, 0.85);
+        }
+
+        /* Mái vòm pastel trên cùng */
+        .awning-top {
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 11.5%;
+            background: repeating-linear-gradient(
+                90deg,
+                #FFD6E8 0px, #FFD6E8 48px,
+                #FFFDF7 48px, #FFFDF7 96px,
+                #CFEAFF 96px, #CFEAFF 144px,
+                #FFF4C2 144px, #FFF4C2 192px
+            );
+            border-bottom: 4px solid #FFFFFF;
+            box-shadow: 0 6px 14px rgba(107, 78, 66, 0.12);
+            pointer-events: none;
+            z-index: 3;
+        }
+
+        /* Thanh ray kim loại sáng pastel */
+        .pastel-rail {
+            position: absolute;
+            top: 13.5%;
+            left: 6%;
+            right: 6%;
+            height: 2.3%;
+            border-radius: 999px;
+            background: linear-gradient(180deg, #FFFFFF 0%, #E2E8F0 50%, #CBD5E1 100%);
+            border: 2.5px solid #94A3B8;
+            box-shadow: 0 4px 10px rgba(107, 78, 66, 0.16);
+            z-index: 12;
+        }
+
+        /* Phong cách nút & thẻ Sticker Hoạt Hình Pastel */
+        .sticker-pill {
+            background: #FFFDF7;
+            border: 3px solid #FFFFFF;
+            box-shadow: 0 4px 0 rgba(107, 78, 66, 0.22), 0 6px 14px rgba(107, 78, 66, 0.14);
+        }
+        .btn-chibi {
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.15s ease;
+            cursor: pointer;
+        }
+        .btn-chibi:hover { transform: translateY(-2px) scale(1.03); filter: brightness(1.03); }
+        .btn-chibi:active { transform: translateY(2px) scale(0.96); }
+
+        /* Dải ruy-băng cầu vồng FIND THE RIGHT PICTURE! */
+        .ribbon-pastel {
+            background: linear-gradient(90deg, #FF9EC4 0%, #FFD56B 35%, #6FE3C1 68%, #7CCBFF 100%);
+            border: 3.5px solid #FFFFFF;
+            box-shadow: 0 5px 0 #D977A6, 0 10px 20px rgba(107, 78, 66, 0.18);
+        }
+        .ribbon-text {
+            font-family: 'Fredoka', 'Baloo 2', sans-serif;
+            color: #FFFFFF;
+            text-shadow: 0 2.5px 0 #7C4A3B, 0 0 8px rgba(255, 255, 255, 0.5);
+        }
+
+        /* Khung từ vựng màu trắng kem viền pastel */
+        .prompt-card {
+            background: #FFFDF7;
+            border: 4px solid #FF9EC4;
+            box-shadow:
+                0 0 0 3px #FFFFFF,
+                0 7px 0 #E5A4C0,
+                0 12px 24px rgba(107, 78, 66, 0.16);
+        }
+
+        /* Kệ trưng bày 2 tầng màu kem & hồng/xanh bo tròn mềm */
+        .shelf-stage {
+            position: absolute;
+            left: 8.5%;
+            right: 8.5%;
+            bottom: 13.5%;
+            height: 41.5%;
+            z-index: 6;
+            pointer-events: none;
+        }
+        .shelf-upper {
+            position: absolute;
+            left: 11%;
+            right: 11%;
+            top: 0;
+            height: 43%;
+            border-radius: 22px 22px 8px 8px;
+            background: linear-gradient(90deg, #DFF4FF 0%, #F3F8FF 49.5%, #FFF0F7 50.5%, #FFE2F0 100%);
+            border: 4px solid #FFFFFF;
+            box-shadow: 0 6px 0 #E2C6D9, 0 10px 20px rgba(107, 78, 66, 0.12);
+        }
+        .shelf-lower {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 60%;
+            border-radius: 24px;
+            background: linear-gradient(90deg, #CFEAFF 0%, #FFFDF7 49.5%, #FFFDF7 50.5%, #FFD6E8 100%);
+            border: 4px solid #FFFFFF;
+            box-shadow: 0 8px 0 #D8B4C8, 0 14px 26px rgba(107, 78, 66, 0.16);
+        }
+        .shelf-divider {
+            position: absolute;
+            top: 6%; bottom: 6%; left: 50%;
+            width: 4px;
+            transform: translateX(-50%);
+            border-radius: 99px;
+            background: rgba(255, 255, 255, 0.9);
+        }
+
+        /* 2 Máng nhận quà PRIZE DROP xinh xắn */
+        .prize-chute {
+            position: absolute;
+            bottom: 13.5%;
+            width: 14.8%;
+            height: 22%;
+            z-index: 16;
+            border-radius: 18px 18px 10px 10px;
+            border: 3.5px solid #FFFFFF;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            align-items: center;
+            padding-bottom: 6px;
+        }
+        .prize-chute.left {
+            left: 4%;
+            background: linear-gradient(180deg, rgba(207, 234, 255, 0.45), rgba(124, 203, 255, 0.65));
+            box-shadow: 0 5px 0 #6BB5E8, inset 0 0 12px rgba(255, 255, 255, 0.7);
+        }
+        .prize-chute.right {
+            right: 4%;
+            background: linear-gradient(180deg, rgba(255, 214, 232, 0.45), rgba(255, 158, 196, 0.65));
+            box-shadow: 0 5px 0 #E07DA8, inset 0 0 12px rgba(255, 255, 255, 0.7);
+        }
+
+        /* Thú bông Chibi */
+        .plush-item {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            aspect-ratio: 1 / 1.1;
+            cursor: pointer;
+            transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease;
+            will-change: left, top, transform;
+        }
+        .plush-item.back-row  { width: 13.4%; z-index: 10; }
+        .plush-item.front-row { width: 14.5%; z-index: 18; }
+        .plush-item:hover { filter: brightness(1.04); transform: translate(-50%, -52%) scale(1.03); }
+        .plush-item.aim-t1   { filter: drop-shadow(0 0 10px #38BDF8); }
+        .plush-item.aim-t2   { filter: drop-shadow(0 0 10px #F472B6); }
+        .plush-item.aim-both { filter: drop-shadow(0 0 12px #FBBF24); }
+        .plush-item.grabbed  { z-index: 28 !important; transition: none; }
+        .plush-item.idle-bob .plush-inner {
+            animation: plushBob 2.6s ease-in-out infinite;
+        }
+        @keyframes plushBob {
+            0%, 100% { transform: translateY(0px); }
+            50%      { transform: translateY(-4px); }
+        }
+
+        /* Thẻ tranh trước bụng thú bông (hỗ trợ cả ảnh tải lên & SVG mặc định) */
+        .plush-card-frame {
+            position: absolute;
+            left: 50%;
+            bottom: 4%;
+            transform: translateX(-50%);
+            width: 56%;
+            height: 44%;
+            border-radius: 12px;
+            background: #FFFFFF;
+            border: 3px solid #FF9EC4;
+            box-shadow: 0 3px 0 rgba(107, 78, 66, 0.25);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2px;
+        }
+        .plush-card-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 8px;
+            display: block;
+        }
+        .plush-card-caption {
+            position: absolute;
+            left: 2px; right: 2px; bottom: 2px;
+            background: rgba(255, 253, 247, 0.94);
+            color: #5C3D31;
+            font-size: clamp(7px, 0.72vw, 10px);
+            font-weight: 900;
+            text-align: center;
+            line-height: 1.15;
+            padding: 1px 2px;
+            border-radius: 5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* 2 Cần gắp Chibi */
+        .claw-unit {
+            position: absolute;
+            top: 11.8%;
+            transform: translateX(-50%);
+            width: 13.5%;
+            z-index: 25;
+            pointer-events: none;
+            will-change: left;
+        }
+        .claw-unit.shaking {
+            animation: clawShake 0.28s ease-in-out 2;
+        }
+        @keyframes clawShake {
+            0%, 100% { transform: translateX(-50%) rotate(0deg); }
+            25%      { transform: translateX(-50%) rotate(-9deg); }
+            75%      { transform: translateX(-50%) rotate(9deg); }
+        }
+
+        /* Popup +20 FASTEST! / OOPS! */
+        .chibi-popup {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            z-index: 45;
+            pointer-events: none;
+            text-align: center;
+            font-family: 'Fredoka', 'Baloo 2', sans-serif;
+            font-weight: 700;
+            animation: popFloat 1.35s cubic-bezier(0.175, 0.885, 0.32, 1.35) forwards;
+        }
+        @keyframes popFloat {
+            0%   { opacity: 0; transform: translate(-50%, -15%) scale(0.35) rotate(-6deg); }
+            24%  { opacity: 1; transform: translate(-50%, -55%) scale(1.16) rotate(3deg); }
+            75%  { opacity: 1; transform: translate(-50%, -72%) scale(1) rotate(-2deg); }
+            100% { opacity: 0; transform: translate(-50%, -105%) scale(0.9); }
+        }
+        .fastest-badge {
+            color: #FFFDF7;
+            background: linear-gradient(180deg, #FFD56B 0%, #FF9F43 100%);
+            border: 3px solid #FFFFFF;
+            border-radius: 999px;
+            padding: 3px 14px;
+            box-shadow: 0 5px 0 #C86D1F, 0 8px 18px rgba(107, 78, 66, 0.28);
+            text-shadow: 0 2px 0 #9A4A0B;
+        }
+
+        /* Bảng điểm 2 đội góc dưới */
+        .team-card-1 {
+            background: linear-gradient(90deg, #CFEAFF 0%, #FFFDF7 100%);
+            border: 3.5px solid #FFFFFF;
+            box-shadow: 0 5px 0 #7CCBFF, 0 8px 18px rgba(107, 78, 66, 0.16);
+        }
+        .team-card-2 {
+            background: linear-gradient(270deg, #FFD6E8 0%, #FFFDF7 100%);
+            border: 3.5px solid #FFFFFF;
+            box-shadow: 0 5px 0 #FF9EC4, 0 8px 18px rgba(107, 78, 66, 0.16);
+        }
+        .score-pop {
+            animation: scoreBump 0.35s ease;
+        }
+        @keyframes scoreBump {
+            0%, 100% { transform: scale(1); }
+            50%      { transform: scale(1.28); }
+        }
+
+        /* Canvas pháo hoa, tim bay & confetti */
+        #fx-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 42;
+        }
+
+        /* Modal Pastel */
+        .pastel-modal {
+            background: #FFFDF7;
+            border: 4px solid #FF9EC4;
+            box-shadow: 0 0 0 4px #FFFFFF, 0 22px 55px rgba(107, 78, 66, 0.35);
+        }
+        .qr-holder img, .qr-holder canvas {
+            display: block;
+            margin: 0 auto;
+            border-radius: 10px;
+        }
+
+        /* Toast thông báo */
+        #toast {
+            position: fixed;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-20px);
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.25s ease;
+            z-index: 100;
+        }
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Toast Thông báo -->
+    <div id="toast" class="px-5 py-2 rounded-full bg-white border-3 border-pink-300 text-amber-900 font-extrabold text-xs sm:text-sm shadow-xl"></div>
+
+    <!-- =================================================================== -->
+    <!-- MÀN HÌNH CHÍNH: TỦ MÁY GẮP THÚ CHIBI PASTEL 16:9                    -->
+    <!-- =================================================================== -->
+    <div id="cabinet">
+        <!-- Hậu cảnh bầu trời pastel, cầu vồng & mây trôi -->
+        <div class="sky-backdrop">
+            <div class="pastel-rainbow"></div>
+            <div class="cloud" style="width: 14%; height: 6%; top: 20%; left: 10%; animation-duration: 30s;"></div>
+            <div class="cloud" style="width: 16%; height: 6.5%; top: 24%; right: 12%; animation-duration: 34s; animation-delay: -10s;"></div>
+            <div class="cloud" style="width: 11%; height: 4.8%; top: 38%; left: 26%; animation-duration: 24s; animation-delay: -6s;"></div>
+            <span class="twinkle-star text-base sm:text-xl" style="top: 18%; left: 22%;">✦</span>
+            <span class="twinkle-star text-sm sm:text-lg" style="top: 22%; right: 24%; animation-delay: 0.7s;">✦</span>
+            <span class="twinkle-star text-base sm:text-xl" style="top: 36%; left: 78%; animation-delay: 1.3s;">★</span>
+            <span class="twinkle-star text-sm sm:text-base" style="top: 34%; left: 16%; animation-delay: 1.9s;">★</span>
+        </div>
+
+        <div class="awning-top"></div>
+        <div class="side-glass left"></div>
+        <div class="side-glass right"></div>
+
+        <!-- Canvas Pháo Hoa + Tim Bay + Confetti -->
+        <canvas id="fx-canvas"></canvas>
+
+        <!-- THANH HEADER TRÊN CÙNG -->
+        <div class="absolute top-[1.6%] left-[2%] right-[2%] z-30 flex items-start justify-between gap-2 pointer-events-none">
+            <!-- Trái: Đồng hồ Chibi & Round -->
+            <div class="pointer-events-auto flex items-center gap-2">
+                <div class="sticker-pill rounded-full px-3 sm:px-4 py-1 flex items-center gap-1.5 bg-[#FFF4C2]">
+                    <span class="text-base sm:text-xl">⏱️</span>
+                    <span id="timer-display" class="font-chibi text-base sm:text-2xl font-bold text-[#6B4E42] tabular-nums">00:45</span>
+                </div>
+                <div class="sticker-pill rounded-2xl px-2.5 sm:px-3 py-0.5 bg-[#E5D4FF] leading-tight text-center">
+                    <div class="text-[8px] sm:text-[10px] font-black text-purple-700 uppercase">ROUND</div>
+                    <div id="round-display" class="font-chibi text-xs sm:text-base font-bold text-[#5B3A6B]">1 / 10</div>
+                </div>
+            </div>
+
+            <!-- Giữa: Dải ruy-băng cầu vồng FIND THE RIGHT PICTURE! -->
+            <div class="relative flex flex-col items-center -mt-0.5">
+                <div class="ribbon-pastel relative rounded-full px-4 sm:px-8 py-1 sm:py-1.5 flex items-center gap-2">
+                    <span class="text-base sm:text-2xl">⭐</span>
+                    <span class="ribbon-text text-xs sm:text-2xl md:text-3xl font-bold tracking-wide whitespace-nowrap">FIND THE RIGHT PICTURE!</span>
+                    <span class="text-base sm:text-2xl">⭐</span>
+                </div>
+            </div>
+
+            <!-- Right: Clean Pastel Action Buttons -->
+            <div class="pointer-events-auto flex items-center gap-1 sm:gap-1.5">
+                <button id="btn-open-studio" type="button" class="btn-chibi sticker-pill rounded-full px-2.5 sm:px-3.5 py-1 sm:py-1.5 bg-[#C6F6E8] text-emerald-900 font-black text-[10px] sm:text-xs flex items-center gap-1" title="Upload images & customize vocabulary">
+                    <span>📚</span><span class="hidden md:inline">Words &amp; Images</span>
+                </button>
+                <button id="btn-open-qr" type="button" class="btn-chibi sticker-pill rounded-full px-2.5 sm:px-3.5 py-1 sm:py-1.5 bg-[#FFD6E8] text-pink-900 font-black text-[10px] sm:text-xs flex items-center gap-1" title="Scan QR to join">
+                    <span>📱</span><span class="hidden md:inline">Scan QR</span>
+                </button>
+                <button id="btn-open-audio" type="button" class="btn-chibi sticker-pill w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FFF4C2] flex items-center justify-center text-sm sm:text-base" title="Music & Sound Effects">🎵</button>
+            </div>
+        </div>
+
+        <!-- PASTEL METAL RAIL -->
+        <div class="pastel-rail"></div>
+
+        <!-- TARGET WORD PROMPT BOX -->
+        <div class="absolute top-[15.2%] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center">
+            <div class="w-36 sm:w-52 flex justify-between px-6 -mb-0.5">
+                <div class="w-1.5 h-2.5 sm:h-3 bg-pink-300 rounded-t border border-white"></div>
+                <div class="w-1.5 h-2.5 sm:h-3 bg-sky-300 rounded-t border border-white"></div>
+            </div>
+            <div class="prompt-card relative rounded-3xl px-6 sm:px-12 py-1.5 sm:py-2.5 min-w-[180px] sm:min-w-[330px] text-center">
+                <button id="btn-speak" type="button" class="btn-chibi absolute top-1.5 right-2 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#CFEAFF] border-2 border-white flex items-center justify-center text-sm sm:text-base shadow" title="Listen to pronunciation">🔊</button>
+                <div id="prompt-word" class="font-chibi text-xl sm:text-4xl md:text-5xl font-bold text-[#6B4E42] leading-none pr-6">buy a book</div>
+                <div id="prompt-vi" class="text-[10px] sm:text-xs font-extrabold text-pink-500 mt-0.5 hidden"></div>
+            </div>
+        </div>
+
+        <!-- 2 CẦN GẮP CHIBI PASTEL -->
+        <div id="claw-1" class="claw-unit" style="left: 27.5%;"></div>
+        <div id="claw-2" class="claw-unit" style="left: 74.5%;"></div>
+
+        <!-- KỆ TRƯNG BÀY 2 TẦNG PASTEL -->
+        <div class="shelf-stage">
+            <div class="shelf-upper"><div class="shelf-divider"></div></div>
+            <div class="shelf-lower"><div class="shelf-divider"></div></div>
+        </div>
+
+        <!-- 9 THÚ BÔNG CHIBI PASTEL -->
+        <div id="plushies-layer" class="absolute inset-0 z-15"></div>
+
+        <!-- 2 MÁNG NHẬN QUÀ PRIZE DROP -->
+        <div class="prize-chute left">
+            <div id="chute-1-count" class="text-[10px] sm:text-xs font-black text-sky-900">🎁 0</div>
+            <div class="font-chibi text-[9px] sm:text-xs font-bold text-sky-800 tracking-wider">PRIZE DROP</div>
+        </div>
+        <div class="prize-chute right">
+            <div id="chute-2-count" class="text-[10px] sm:text-xs font-black text-pink-900">🎁 0</div>
+            <div class="font-chibi text-[9px] sm:text-xs font-bold text-pink-800 tracking-wider">PRIZE DROP</div>
+        </div>
+
+        <!-- LỚP POPUP HIỆU ỨNG -->
+        <div id="fx-layer" class="absolute inset-0 pointer-events-none z-45"></div>
+
+        <!-- THANH ĐIỂM SỐ & ĐIỀU KHIỂN PHÍA DƯỚI -->
+        <div class="absolute bottom-[1.6%] left-[1.8%] right-[1.8%] z-30 flex items-end justify-between gap-2 pointer-events-none">
+            <!-- TEAM 1 (TRÁI - HỔ CHIBI) -->
+            <div class="pointer-events-auto relative flex items-center pl-6 sm:pl-9">
+                <div id="shield-t1" class="absolute left-0 z-10 w-12 h-14 sm:w-16 sm:h-18"></div>
+                <div class="team-card-1 rounded-3xl pl-8 sm:pl-10 pr-3.5 sm:pr-5 py-1.5 sm:py-2 flex items-center gap-2">
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="px-2 py-0.5 rounded-full bg-sky-400 text-white text-[9px] sm:text-[10px] font-black">TEAM 1</span>
+                            <span id="crown-1" class="hidden text-xs sm:text-sm">👑</span>
+                        </div>
+                        <div id="score-t1" class="font-chibi text-lg sm:text-2xl font-bold text-[#4A352C] leading-tight">0 <span class="text-xs text-sky-600">pts</span></div>
+                        <div id="streak-t1" class="text-[9px] sm:text-[11px] font-extrabold text-sky-700 leading-none">Ready!</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CENTER: START, NEXT ROUND & BOT -->
+            <div class="pointer-events-auto flex flex-col items-center gap-1">
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-play-pause" type="button" class="btn-chibi sticker-pill px-3.5 sm:px-5 py-1 rounded-full bg-[#6FE3C1] text-emerald-950 font-black text-[10px] sm:text-xs">▶ START</button>
+                    <button id="btn-next-round" type="button" class="btn-chibi sticker-pill px-2.5 sm:px-3 py-1 rounded-full bg-[#FFF4C2] text-amber-900 font-extrabold text-[10px] sm:text-xs">⏭ Next</button>
+                    <button id="btn-bot-toggle" type="button" class="btn-chibi sticker-pill px-2.5 sm:px-3 py-1 rounded-full bg-[#E5D4FF] text-purple-900 font-extrabold text-[10px] sm:text-xs">🤖 Bot: ON</button>
+                </div>
+                <div class="px-3 py-0.5 rounded-full bg-white/90 border-2 border-pink-200 text-[10px] sm:text-xs font-extrabold text-[#6B4E42] flex items-center gap-2 shadow-sm">
+                    <span class="text-sky-600">Team 1: <b id="pcount-1">1</b> 👥</span>
+                    <span class="opacity-40">|</span>
+                    <span class="text-pink-500">Team 2: <b id="pcount-2">1</b> 👥</span>
+                </div>
+            </div>
+
+            <!-- TEAM 2 (RIGHT - COW CHIBI) -->
+            <div class="pointer-events-auto relative flex items-center pr-6 sm:pr-9">
+                <div class="team-card-2 rounded-3xl pr-8 sm:pr-10 pl-3.5 sm:pl-5 py-1.5 sm:py-2 flex items-center gap-2 text-right">
+                    <div>
+                        <div class="flex items-center justify-end gap-1.5">
+                            <span id="crown-2" class="hidden text-xs sm:text-sm">👑</span>
+                            <span class="px-2 py-0.5 rounded-full bg-pink-400 text-white text-[9px] sm:text-[10px] font-black">TEAM 2</span>
+                        </div>
+                        <div id="score-t2" class="font-chibi text-lg sm:text-2xl font-bold text-[#4A352C] leading-tight">0 <span class="text-xs text-pink-500">pts</span></div>
+                        <div id="streak-t2" class="text-[9px] sm:text-[11px] font-extrabold text-pink-600 leading-none">Bot AI Ready!</div>
+                    </div>
+                </div>
+                <div id="shield-t2" class="absolute right-0 z-10 w-12 h-14 sm:w-16 sm:h-18"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 1: TEACHER STUDIO (BULK IMAGE UPLOAD & VOCABULARY EDITOR)     -->
+    <!-- =================================================================== -->
+    <div id="modal-studio" class="hidden fixed inset-0 z-50 bg-pink-950/40 backdrop-blur-sm flex items-center justify-center p-2.5">
+        <div class="pastel-modal rounded-3xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+            <!-- Header -->
+            <div class="px-5 py-3.5 bg-gradient-to-r from-[#FFD6E8] via-[#FFF4C2] to-[#C6F6E8] border-b-2 border-pink-200 flex items-center justify-between">
+                <h2 class="font-chibi text-lg sm:text-xl font-bold text-[#6B4E42]">📚 Teacher Studio — Words &amp; Images</h2>
+                <button data-close="modal-studio" type="button" class="btn-chibi w-8 h-8 rounded-full bg-white border-2 border-pink-300 font-black text-pink-600">✕</button>
+            </div>
+
+            <!-- Body -->
+            <div class="p-4 overflow-y-auto space-y-4 flex-1 text-sm">
+                <!-- Bulk Image Upload -->
+                <div class="rounded-2xl p-3.5 bg-[#CFEAFF]/45 border-2 border-dashed border-sky-400 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <div class="font-black text-sky-900">🖼️ Bulk Image Upload</div>
+                        <div class="text-xs font-bold text-sky-700">Automatically turns filenames into English phrases (e.g. <code>ride_a_bike.png</code> → <b>ride a bike</b>) &amp; auto-compresses!</div>
+                    </div>
+                    <label class="btn-chibi px-4 py-2 rounded-xl bg-sky-400 text-white font-black text-xs shadow cursor-pointer">
+                        ➕ Choose Images...
+                        <input id="bulk-image-input" type="file" accept="image/*" multiple class="hidden">
+                    </label>
+                </div>
+
+                <!-- Quick Game Settings -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div class="p-2.5 rounded-xl bg-[#FFF4C2]/65 border border-amber-300">
+                        <label class="block font-black text-amber-900 mb-1">Total Rounds:</label>
+                        <select id="set-rounds" class="w-full rounded-lg bg-white border border-amber-300 px-2 py-1 font-bold">
+                            <option value="5">5 rounds</option>
+                            <option value="10" selected>10 rounds</option>
+                            <option value="15">15 rounds</option>
+                            <option value="all">All words</option>
+                        </select>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-[#E5D4FF]/55 border border-purple-300">
+                        <label class="block font-black text-purple-900 mb-1">Round Timer (s):</label>
+                        <input id="set-time" type="number" min="15" max="60" value="45" class="w-full rounded-lg bg-white border border-purple-300 px-2 py-1 font-bold">
+                    </div>
+                    <label class="p-2.5 rounded-xl bg-[#FFD6E8]/55 border border-pink-300 flex items-center gap-2 cursor-pointer">
+                        <input id="set-show-text" type="checkbox" class="w-4 h-4 accent-pink-500">
+                        <span class="font-extrabold text-pink-900 leading-tight">Show captions on cards</span>
+                    </label>
+                    <label class="p-2.5 rounded-xl bg-[#C6F6E8]/55 border border-emerald-300 flex items-center gap-2 cursor-pointer">
+                        <input id="set-auto-speak" type="checkbox" checked class="w-4 h-4 accent-emerald-500">
+                        <span class="font-extrabold text-emerald-900 leading-tight">Auto-speak English</span>
+                    </label>
+                </div>
+
+                <!-- Add Word & JSON Backup -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="font-black text-[#6B4E42]">Current Word List (<span id="studio-count">12</span> words):</div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button id="btn-add-word" type="button" class="btn-chibi px-3 py-1.5 rounded-xl bg-[#6FE3C1] text-emerald-950 font-black text-xs">➕ Add Word</button>
+                        <button id="btn-export-json" type="button" class="btn-chibi px-3 py-1.5 rounded-xl bg-[#CFEAFF] text-sky-900 font-black text-xs">📤 Export JSON</button>
+                        <label class="btn-chibi px-3 py-1.5 rounded-xl bg-[#E5D4FF] text-purple-900 font-black text-xs cursor-pointer">
+                            📥 Import JSON
+                            <input id="import-json-input" type="file" accept=".json,application/json" class="hidden">
+                        </label>
+                        <button id="btn-reset-default" type="button" class="btn-chibi px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 font-black text-xs">🔄 Restore 12 Defaults</button>
+                    </div>
+                </div>
+
+                <!-- Editable Word List -->
+                <div id="studio-word-list" class="space-y-2 max-h-[38vh] overflow-y-auto pr-1"></div>
+            </div>
+
+            <!-- Footer -->
+            <div class="px-5 py-3 bg-[#FFF4C2]/60 border-t-2 border-pink-200 flex justify-end gap-2">
+                <button data-close="modal-studio" type="button" class="btn-chibi px-4 py-2 rounded-xl bg-white border-2 border-pink-200 font-extrabold text-xs">Close</button>
+                <button id="btn-save-studio" type="button" class="btn-chibi px-6 py-2 rounded-xl bg-gradient-to-r from-[#FF9EC4] to-[#B892FF] text-white font-black text-sm shadow">💾 Save &amp; Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 2: MUSIC & SOUND EFFECTS                                      -->
+    <!-- =================================================================== -->
+    <div id="modal-audio" class="hidden fixed inset-0 z-50 bg-pink-950/40 backdrop-blur-sm flex items-center justify-center p-3">
+        <div class="pastel-modal rounded-3xl w-full max-w-md p-5 space-y-4">
+            <div class="flex items-center justify-between border-b-2 border-pink-200 pb-2.5">
+                <h2 class="font-chibi text-xl font-bold text-[#6B4E42]">🎵 Music &amp; Sound Effects</h2>
+                <button data-close="modal-audio" type="button" class="btn-chibi w-8 h-8 rounded-full bg-pink-100 font-black text-pink-600">✕</button>
+            </div>
+
+            <div class="space-y-3 text-sm">
+                <label class="flex items-center justify-between p-3 rounded-2xl bg-[#FFF4C2]/65 border border-amber-300 cursor-pointer">
+                    <span class="font-extrabold">🎶 Cheerful Chibi Background Music</span>
+                    <input id="chk-bgm" type="checkbox" checked class="w-5 h-5 accent-pink-500">
+                </label>
+
+                <label class="flex items-center justify-between p-3 rounded-2xl bg-[#C6F6E8]/65 border border-emerald-300 cursor-pointer">
+                    <span class="font-extrabold">🔔 Sound Effects (SFX &amp; Fireworks)</span>
+                    <input id="chk-sfx" type="checkbox" checked class="w-5 h-5 accent-emerald-500">
+                </label>
+
+                <div class="p-3 rounded-2xl bg-[#CFEAFF]/55 border border-sky-300">
+                    <div class="flex justify-between text-xs font-extrabold mb-1">
+                        <span>🔊 Master Volume:</span>
+                        <span id="vol-label">80%</span>
+                    </div>
+                    <input id="vol-slider" type="range" min="10" max="100" value="80" class="w-full accent-sky-500">
+                </div>
+
+                <div class="p-3 rounded-2xl bg-[#FFD6E8]/55 border border-pink-300 space-y-2">
+                    <div class="text-xs font-black text-pink-900">🎧 Upload Custom MP3/WAV Track (Optional):</div>
+                    <input id="custom-mp3-input" type="file" accept="audio/*" class="w-full text-xs file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:bg-pink-400 file:text-white file:font-bold">
+                    <div id="custom-mp3-name" class="text-[11px] font-bold text-pink-700">Active: Default Chibi Pastel Music</div>
+                </div>
+
+                <button data-close="modal-audio" type="button" class="btn-chibi w-full py-2.5 rounded-2xl bg-gradient-to-r from-[#6FE3C1] to-[#7CCBFF] text-slate-900 font-black">✅ Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 3: SCAN QR TO JOIN (VERCEL-READY MULTIPLAYER)                 -->
+    <!-- =================================================================== -->
+    <div id="modal-qr" class="hidden fixed inset-0 z-50 bg-pink-950/40 backdrop-blur-sm flex items-center justify-center p-3">
+        <div class="pastel-modal rounded-3xl w-full max-w-2xl max-h-[92vh] overflow-y-auto p-5 space-y-4">
+            <div class="flex items-center justify-between border-b-2 border-pink-200 pb-2.5">
+                <div>
+                    <h2 class="font-chibi text-xl font-bold text-[#6B4E42]">📱 Scan QR to Join — Room <span id="qr-room-code" class="text-pink-500">----</span></h2>
+                    <div class="text-xs font-extrabold text-emerald-600">🟢 Room Online — Ready to Scan! (Vercel-Ready)</div>
+                </div>
+                <button data-close="modal-qr" type="button" class="btn-chibi w-8 h-8 rounded-full bg-pink-100 font-black text-pink-600">✕</button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Team 1 -->
+                <div class="rounded-3xl p-4 bg-[#CFEAFF]/65 border-2 border-sky-300 text-center space-y-2">
+                    <div class="font-chibi text-base font-bold text-sky-900">🐯 TEAM 1 (BLUE CLAW)</div>
+                    <div id="qr-box-1" class="qr-holder bg-white p-2.5 rounded-2xl inline-block shadow"></div>
+                    <div class="text-xs font-bold text-sky-800">PC Keys: <b>W A S D + Space</b></div>
+                    <button id="btn-test-phone-1" type="button" class="btn-chibi w-full py-2 rounded-xl bg-sky-400 text-white font-black text-xs">📱 Preview Team 1 Phone</button>
+                </div>
+                <!-- Team 2 -->
+                <div class="rounded-3xl p-4 bg-[#FFD6E8]/65 border-2 border-pink-300 text-center space-y-2">
+                    <div class="font-chibi text-base font-bold text-pink-900">🐮 TEAM 2 (PINK CLAW)</div>
+                    <div id="qr-box-2" class="qr-holder bg-white p-2.5 rounded-2xl inline-block shadow"></div>
+                    <div class="text-xs font-bold text-pink-800">PC Keys: <b>Arrow Keys + Enter</b></div>
+                    <button id="btn-test-phone-2" type="button" class="btn-chibi w-full py-2 rounded-xl bg-pink-400 text-white font-black text-xs">📱 Preview Team 2 Phone</button>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center pt-1">
+                <button id="btn-new-room" type="button" class="btn-chibi px-4 py-2 rounded-xl bg-amber-100 border border-amber-300 font-black text-xs">🔄 New Room Code</button>
+                <button data-close="modal-qr" type="button" class="btn-chibi px-6 py-2 rounded-xl bg-gradient-to-r from-[#FF9EC4] to-[#7CCBFF] text-white font-black text-sm">✅ Ready to Play!</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 4: VICTORY & CELEBRATION                                      -->
+    <!-- =================================================================== -->
+    <div id="modal-victory" class="hidden fixed inset-0 z-50 bg-pink-950/45 backdrop-blur-sm flex items-center justify-center p-3">
+        <div class="pastel-modal rounded-3xl w-full max-w-md p-6 text-center space-y-4">
+            <div class="text-6xl animate-bounce">🏆</div>
+            <h2 id="vic-title" class="font-chibi text-2xl sm:text-3xl font-bold text-pink-600">TEAM 1 WINS!</h2>
+            <div class="grid grid-cols-2 gap-3">
+                <div class="rounded-2xl p-3 bg-[#CFEAFF] border-2 border-white shadow">
+                    <div class="text-xs font-black text-sky-800">🐯 TEAM 1</div>
+                    <div id="vic-s1" class="font-chibi text-3xl font-bold text-[#4A352C] mt-1">0</div>
+                </div>
+                <div class="rounded-2xl p-3 bg-[#FFD6E8] border-2 border-white shadow">
+                    <div class="text-xs font-black text-pink-800">🐮 TEAM 2</div>
+                    <div id="vic-s2" class="font-chibi text-3xl font-bold text-[#4A352C] mt-1">0</div>
+                </div>
+            </div>
+            <button id="btn-play-again" type="button" class="btn-chibi w-full py-3 rounded-2xl bg-gradient-to-r from-[#FFD56B] via-[#FF9EC4] to-[#B892FF] text-white font-chibi text-xl font-bold shadow-lg">🔁 PLAY AGAIN!</button>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MOBILE CONTROLLER VIEW (?mode=controller)                           -->
+    <!-- =================================================================== -->
+    <div id="controller-view" class="hidden fixed inset-0 z-50 bg-gradient-to-b from-[#CFEAFF] via-[#FFE4F2] to-[#FFF4C2] flex flex-col justify-between p-4">
+        <div id="ctrl-header" class="sticker-pill rounded-3xl p-3.5 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <span id="ctrl-icon" class="text-3xl">🐯</span>
+                <div>
+                    <div id="ctrl-team-title" class="font-chibi text-base font-bold text-sky-800">TEAM 1 — BLUE CLAW</div>
+                    <div id="ctrl-conn" class="text-xs font-extrabold text-amber-600">⏳ Connecting to classroom screen...</div>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-[10px] font-black text-slate-500">SCORE</div>
+                <div id="ctrl-score" class="font-chibi text-2xl font-bold text-[#6B4E42] leading-none">0</div>
+            </div>
+        </div>
+
+        <div class="text-center space-y-2 my-2">
+            <div id="ctrl-join-row" class="flex gap-2 max-w-sm mx-auto">
+                <input id="ctrl-name" type="text" maxlength="14" placeholder="Enter your name..." class="flex-1 rounded-2xl px-3.5 py-2 bg-white border-2 border-pink-300 font-bold text-sm outline-none">
+                <button id="btn-ctrl-join" type="button" class="btn-chibi px-4 py-2 rounded-2xl bg-pink-400 text-white font-black text-sm">JOIN!</button>
+            </div>
+            <div class="sticker-pill inline-block px-6 py-2 rounded-3xl bg-[#FFFDF7]">
+                <div class="text-[10px] font-black text-pink-500 uppercase">FIND THE RIGHT PICTURE:</div>
+                <div id="ctrl-word" class="font-chibi text-2xl font-bold text-[#6B4E42]">buy a book</div>
+            </div>
+        </div>
+
+        <div class="flex-1 flex items-center justify-around gap-4 max-w-lg w-full mx-auto">
+            <!-- Pastel D-Pad -->
+            <div class="grid grid-cols-3 gap-2 w-44">
+                <div></div>
+                <button data-dir="up" type="button" class="ctrl-dir btn-chibi sticker-pill h-14 rounded-2xl bg-[#FFFDF7] text-2xl font-black text-[#6B4E42]" title="Top Shelf">▲</button>
+                <div></div>
+                <button data-dir="left" type="button" class="ctrl-dir btn-chibi sticker-pill h-14 rounded-2xl bg-[#FFFDF7] text-2xl font-black text-[#6B4E42]" title="Move Left">◀</button>
+                <button data-dir="down" type="button" class="ctrl-dir btn-chibi sticker-pill h-14 rounded-2xl bg-[#FFFDF7] text-2xl font-black text-[#6B4E42]" title="Bottom Shelf">▼</button>
+                <button data-dir="right" type="button" class="ctrl-dir btn-chibi sticker-pill h-14 rounded-2xl bg-[#FFFDF7] text-2xl font-black text-[#6B4E42]" title="Move Right">▶</button>
+            </div>
+
+            <!-- Giant GRAB Button -->
+            <button id="btn-ctrl-grab" type="button" class="btn-chibi w-36 h-36 rounded-full border-4 border-white font-chibi text-2xl font-bold text-white shadow-xl flex flex-col items-center justify-center">
+                <span class="text-3xl leading-none mb-1">🎯</span>
+                <span>GRAB!</span>
+            </button>
+        </div>
+
+        <div class="text-center text-xs font-extrabold text-[#6B4E42]/80">
+            Room <span id="ctrl-room" class="text-pink-600 font-black">----</span> • Watch the big screen to aim your claw!
+        </div>
+    </div>
+
+<script>
+(() => {
+    'use strict';
+
+    // =========================================================================
+    // 1. CẤU HÌNH, BỘ 12 TỪ MẪU & 9 VỊ TRÍ THÚ BÔNG CHIBI PASTEL
+    // =========================================================================
+    const PARAMS = new URLSearchParams(window.location.search);
+    const IS_CONTROLLER = PARAMS.get('mode') === 'controller' || PARAMS.get('mode') === 'player';
+    const CTRL_TEAM = PARAMS.get('team') === '2' ? 2 : 1;
+    const STORAGE_KEY = 'chibi_pastel_claw_v1';
+
+    function genRoomCode() {
+        const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < 4; i++) out += c[Math.floor(Math.random() * c.length)];
+        return out;
+    }
+
+    const DEFAULT_VOCAB = [
+        { id: 'buy_book',    word: 'buy a book',    vi: '', img: null, svgKey: 'buy_book' },
+        { id: 'eat_lunch',   word: 'eat lunch',     vi: '', img: null, svgKey: 'eat_lunch' },
+        { id: 'write_story', word: 'write a story', vi: '', img: null, svgKey: 'write_story' },
+        { id: 'have_bath',   word: 'have a bath',   vi: '', img: null, svgKey: 'have_bath' },
+        { id: 'ride_bike',   word: 'ride a bike',   vi: '', img: null, svgKey: 'ride_bike' },
+        { id: 'do_homework', word: 'do homework',   vi: '', img: null, svgKey: 'do_homework' },
+        { id: 'play_soccer', word: 'play soccer',   vi: '', img: null, svgKey: 'play_soccer' },
+        { id: 'sing_song',   word: 'sing a song',   vi: '', img: null, svgKey: 'sing_song' },
+        { id: 'read_book',   word: 'read a book',   vi: '', img: null, svgKey: 'read_book' },
+        { id: 'wash_hands',  word: 'wash hands',    vi: '', img: null, svgKey: 'wash_hands' },
+        { id: 'brush_teeth', word: 'brush teeth',   vi: '', img: null, svgKey: 'brush_teeth' },
+        { id: 'watch_tv',    word: 'watch TV',      vi: '', img: null, svgKey: 'watch_tv' }
+    ];
+
+    const SLOT_LAYOUT = [
+        // Hàng trên (3 thú bông)
+        { id: 0, row: 0, col: 0, x: 38.5, y: 48.0, animal: 'bear',    border: '#7CCBFF' },
+        { id: 1, row: 0, col: 1, x: 52.5, y: 48.0, animal: 'frog',    border: '#6FE3C1' },
+        { id: 2, row: 0, col: 2, x: 66.5, y: 48.0, animal: 'hippo',   border: '#B892FF' },
+        // Hàng dưới (6 thú bông)
+        { id: 3, row: 1, col: 0, x: 15.5, y: 67.5, animal: 'panda',   border: '#7CCBFF' },
+        { id: 4, row: 1, col: 1, x: 28.5, y: 67.5, animal: 'tiger',   border: '#FFD56B' },
+        { id: 5, row: 1, col: 2, x: 42.5, y: 71.0, animal: 'penguin', border: '#7CCBFF' },
+        { id: 6, row: 1, col: 3, x: 56.5, y: 71.0, animal: 'lion',    border: '#FFD56B' },
+        { id: 7, row: 1, col: 4, x: 70.5, y: 71.0, animal: 'bunny',   border: '#FF9EC4' },
+        { id: 8, row: 1, col: 5, x: 84.5, y: 67.5, animal: 'cow',     border: '#FF9EC4' }
+    ];
+
+    const state = {
+        roomCode: PARAMS.get('room') ? PARAMS.get('room').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : genRoomCode(),
+        vocabList: JSON.parse(JSON.stringify(DEFAULT_VOCAB)),
+        playing: false,
+        round: 1,
+        roundsSetting: '10',
+        totalRounds: 10,
+        roundTime: 45,
+        timeLeft: 45,
+        showCardText: false, // Mặc định TẮT chữ để học sinh nhìn hình đoán từ
+        autoSpeak: true,
+        botEnabled: true,
+        bgmOn: true,
+        sfxOn: true,
+        volume: 0.8,
+        targetVocab: DEFAULT_VOCAB[0],
+        roundSolvedBy: 0,
+        roundAdvancing: false,
+        scores: { 1: 0, 2: 0 },
+        streaks: { 1: 0, 2: 0 },
+        prizes: { 1: 0, 2: 0 },
+        players: { 1: 1, 2: 1 },
+        slots: [],
+        claws: {
+            1: { team: 1, slotIdx: 4, x: 28.5, dropPct: 0, open: 1, busy: false },
+            2: { team: 2, slotIdx: 2, x: 66.5, dropPct: 0, open: 1, busy: false }
+        }
+    };
+
+    // =========================================================================
+    // 2. HỆ THỐNG ÂM THANH CHIBI PASTEL + MỞ KHÓA CHUẨN IPHONE/SAFARI
+    // =========================================================================
+    class PastelAudioEngine {
+        constructor() {
+            this.ctx = null;
+            this.masterGain = null;
+            this.unlocked = false;
+            this.bgmTimer = null;
+            this.bgmStep = 0;
+            this.customAudio = null;
+            this.customUrl = null;
+        }
+
+        unlock() {
+            try {
+                if (!this.ctx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return;
+                    this.ctx = new AC();
+                    this.masterGain = this.ctx.createGain();
+                    this.masterGain.gain.value = state.volume;
+                    this.masterGain.connect(this.ctx.destination);
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+                if (!this.unlocked && this.ctx) {
+                    const b = this.ctx.createBuffer(1, 1, 22050);
+                    const s = this.ctx.createBufferSource();
+                    s.buffer = b;
+                    s.connect(this.ctx.destination);
+                    s.start(0);
+                    this.unlocked = true;
+                }
+            } catch (e) {}
+        }
+
+        setVolume(v) {
+            state.volume = v;
+            if (this.masterGain) this.masterGain.gain.value = v;
+            if (this.customAudio) this.customAudio.volume = Math.min(1, v * 0.6);
+        }
+
+        tone(freq, dur, type = 'sine', vol = 0.25, delay = 0, endFreq = null) {
+            if (!state.sfxOn) return;
+            this.unlock();
+            if (!this.ctx) return;
+            try {
+                const t = this.ctx.currentTime + delay;
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, t);
+                if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.linearRampToValueAtTime(vol, t + 0.008);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                osc.connect(g);
+                g.connect(this.masterGain);
+                osc.start(t);
+                osc.stop(t + dur + 0.02);
+            } catch (e) {}
+        }
+
+        noise(dur, vol = 0.18, delay = 0, hp = 1400) {
+            if (!state.sfxOn) return;
+            this.unlock();
+            if (!this.ctx) return;
+            try {
+                const t = this.ctx.currentTime + delay;
+                const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+                const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+                const d = buf.getChannelData(0);
+                for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+                const src = this.ctx.createBufferSource();
+                src.buffer = buf;
+                const f = this.ctx.createBiquadFilter();
+                f.type = 'highpass'; f.frequency.value = hp;
+                const g = this.ctx.createGain();
+                g.gain.setValueAtTime(vol, t);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                src.connect(f); f.connect(g); g.connect(this.masterGain);
+                src.start(t); src.stop(t + dur + 0.02);
+            } catch (e) {}
+        }
+
+        // --- BỘ HIỆU ỨNG ÂM THANH ĐẦY ĐỦ ---
+        playClick()   { this.tone(740, 0.05, 'sine', 0.18, 0, 920); }
+        playMove()    { this.tone(460, 0.055, 'triangle', 0.16, 0, 580); }
+        playDescend() { this.tone(440, 0.24, 'triangle', 0.20, 0, 210); }
+        playClamp()   { this.tone(620, 0.06, 'square', 0.14, 0, 340); this.noise(0.03, 0.16, 0, 2200); }
+        playLift()    { this.tone(240, 0.28, 'triangle', 0.18, 0, 520); }
+        playPlop()    { this.tone(520, 0.12, 'sine', 0.24, 0, 240); this.tone(680, 0.09, 'sine', 0.18, 0.08, 880); }
+        playTick()    { this.tone(880, 0.06, 'triangle', 0.20); }
+
+        playCorrect(isFastest) {
+            // Chuông lấp lánh (sparkle chime + ding-dong)
+            const notes = isFastest ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [523.25, 659.25, 783.99, 1046.5];
+            notes.forEach((f, i) => this.tone(f, 0.24, 'triangle', 0.28, i * 0.055));
+        }
+
+        playWrong() {
+            // Tiếng boing/oops hoạt hình dễ thương
+            this.tone(320, 0.16, 'sine', 0.22, 0, 180);
+            this.tone(210, 0.22, 'sine', 0.20, 0.11, 140);
+        }
+
+        playFirework() {
+            // Tiếng pháo bay vút (whoosh) + nổ lách tách (pop/crackle)
+            this.tone(280, 0.22, 'sine', 0.12, 0, 980);
+            this.noise(0.18, 0.22, 0.20, 900);
+            this.noise(0.09, 0.14, 0.28, 2600);
+            this.noise(0.08, 0.12, 0.35, 3400);
+        }
+
+        playVictory() {
+            // Nhạc kèn chúc mừng + vỗ tay cổ vũ rộn ràng
+            const fanfare = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+            const times   = [0, 0.11, 0.22, 0.35, 0.52, 0.64];
+            fanfare.forEach((f, i) => this.tone(f, 0.34, 'triangle', 0.30, times[i]));
+            for (let i = 0; i < 10; i++) {
+                this.noise(0.06, 0.18 + Math.random() * 0.08, 0.35 + i * 0.075, 1700);
+            }
+        }
+
+        // --- NHẠC NỀN CHIBI PASTEL MARIMBA / MUSIC-BOX ---
+        loadCustomMp3(file) {
+            this.stopBGM();
+            if (this.customUrl) URL.revokeObjectURL(this.customUrl);
+            this.customUrl = URL.createObjectURL(file);
+            if (!this.customAudio) {
+                this.customAudio = new Audio();
+                this.customAudio.loop = true;
+            }
+            this.customAudio.src = this.customUrl;
+            this.customAudio.volume = Math.min(1, state.volume * 0.6);
+            if (state.bgmOn && state.playing) this.startBGM();
+        }
+
+        startBGM() {
+            if (!state.bgmOn) return;
+            this.unlock();
+            this.stopBGM();
+
+            if (this.customAudio && this.customUrl) {
+                this.customAudio.play().catch(() => {});
+                return;
+            }
+
+            // Giai điệu hộp nhạc Chibi vui tươi (C major)
+            const melody = [523.25, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 0];
+            const bass   = [261.63, 0, 196.00, 0, 220.00, 0, 174.61, 0, 261.63, 0, 196.00, 0, 174.61, 196.00, 261.63, 0];
+            this.bgmStep = 0;
+
+            const tick = () => {
+                if (!state.bgmOn || !state.playing) return;
+                if (this.ctx) {
+                    const i = this.bgmStep % 16;
+                    const t = this.ctx.currentTime + 0.01;
+                    const playNote = (freq, dur, vol, type) => {
+                        if (!freq) return;
+                        const o = this.ctx.createOscillator();
+                        const g = this.ctx.createGain();
+                        o.type = type;
+                        o.frequency.setValueAtTime(freq, t);
+                        g.gain.setValueAtTime(0.0001, t);
+                        g.gain.linearRampToValueAtTime(vol, t + 0.01);
+                        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                        o.connect(g); g.connect(this.masterGain);
+                        o.start(t); o.stop(t + dur + 0.02);
+                    };
+                    playNote(melody[i], 0.22, 0.11, 'sine');
+                    playNote(bass[i], 0.24, 0.08, 'triangle');
+                }
+                this.bgmStep++;
+                this.bgmTimer = setTimeout(tick, 260);
+            };
+            tick();
+        }
+
+        stopBGM() {
+            if (this.bgmTimer) { clearTimeout(this.bgmTimer); this.bgmTimer = null; }
+            if (this.customAudio) this.customAudio.pause();
+        }
+    }
+
+    const audio = new PastelAudioEngine();
+    ['touchstart', 'pointerdown', 'click'].forEach(ev => window.addEventListener(ev, () => audio.unlock(), { once: true, passive: true }));
+
+    function speakEnglish(text) {
+        if (!state.sfxOn || !('speechSynthesis' in window)) return;
+        try {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = 'en-US';
+            u.rate = 0.92;
+            window.speechSynthesis.speak(u);
+        } catch (e) {}
+    }
+
+    // =========================================================================
+    // 3. KẾT NỐI 3 KÊNH THỜI GIAN THỰC (CHẠY MƯỢT TRÊN VERCEL.COM)
+    // =========================================================================
+    const net = { bc: null, es: null, mqtt: null, seen: new Set(), topic: '' };
+
+    function closeNet() {
+        try { if (net.bc) net.bc.close(); } catch (e) {}
+        try { if (net.es) net.es.close(); } catch (e) {}
+        try { if (net.mqtt) net.mqtt.end(true); } catch (e) {}
+        net.bc = null; net.es = null; net.mqtt = null;
+    }
+
+    function sendNet(payload) {
+        const msg = Object.assign({}, payload, {
+            _id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+            _from: IS_CONTROLLER ? `C${CTRL_TEAM}` : 'HOST'
+        });
+        net.seen.add(msg._id);
+        const raw = JSON.stringify(msg);
+        try { if (net.bc) net.bc.postMessage(msg); } catch (e) {}
+        try { if (net.mqtt && net.mqtt.connected) net.mqtt.publish(`pastelclaw/${net.topic}`, raw); } catch (e) {}
+        try { fetch(`https://ntfy.sh/${net.topic}`, { method: 'POST', body: raw, headers: { 'Content-Type': 'text/plain' } }).catch(() => {}); } catch (e) {}
+    }
+
+    function onNetMsg(msg) {
+        if (!msg || !msg._id || net.seen.has(msg._id)) return;
+        net.seen.add(msg._id);
+        if (net.seen.size > 300) net.seen = new Set(Array.from(net.seen).slice(-150));
+        if (IS_CONTROLLER) {
+            if (msg._from !== `C${CTRL_TEAM}`) handleControllerNet(msg);
+        } else {
+            if (msg._from !== 'HOST') handleHostNet(msg);
+        }
+    }
+
+    function initNet() {
+        closeNet();
+        net.topic = `pastel_claw_${state.roomCode.toLowerCase()}`;
+        try {
+            if ('BroadcastChannel' in window) {
+                net.bc = new BroadcastChannel(net.topic);
+                net.bc.onmessage = e => onNetMsg(e.data);
+            }
+        } catch (e) {}
+        try {
+            if ('EventSource' in window) {
+                net.es = new EventSource(`https://ntfy.sh/${net.topic}/sse`);
+                net.es.onmessage = e => {
+                    try { const d = JSON.parse(e.data); if (d && d.message) onNetMsg(JSON.parse(d.message)); } catch (err) {}
+                };
+            }
+        } catch (e) {}
+        try {
+            if (typeof mqtt !== 'undefined') {
+                const c = mqtt.connect('wss://broker.emqx.io:8084/mqtt', { reconnectPeriod: 5000, connectTimeout: 6000 });
+                c.on('connect', () => {
+                    c.subscribe(`pastelclaw/${net.topic}`);
+                    if (IS_CONTROLLER) sendNet({ type: 'JOIN', team: CTRL_TEAM, name: document.getElementById('ctrl-name').value.trim() || `Team ${CTRL_TEAM} Player` });
+                });
+                c.on('message', (_t, buf) => { try { onNetMsg(JSON.parse(buf.toString())); } catch (e) {} });
+                net.mqtt = c;
+            }
+        } catch (e) {}
+    }
+
+    // =========================================================================
+    // 4. ĐỒ HỌA CHIBI PASTEL SVG: 9 THÚ BÔNG, 12 TRANH MẪU, 2 CẦN GẮP & KHIÊN
+    // =========================================================================
+    function getDefaultSvgCard(svgKey) {
+        const arts = {
+            buy_book: `<rect width="100" height="80" fill="#FFF4C2"/><rect x="8" y="8" width="84" height="24" rx="4" fill="#E5B887"/><rect x="14" y="12" width="10" height="16" fill="#FF9EC4"/><rect x="28" y="12" width="10" height="16" fill="#7CCBFF"/><rect x="42" y="12" width="10" height="16" fill="#6FE3C1"/><rect x="56" y="12" width="10" height="16" fill="#FFD56B"/><circle cx="32" cy="52" r="12" fill="#FFE0C8"/><path d="M20 49 Q32 34 44 49" fill="#8B5A3C"/><rect x="54" y="42" width="26" height="28" rx="4" fill="#FF9EC4" stroke="#6B4E42" stroke-width="2"/><circle cx="84" cy="50" r="7" fill="#FFD56B"/>`,
+            eat_lunch: `<rect width="100" height="80" fill="#CFEAFF"/><rect x="0" y="54" width="100" height="26" fill="#FFD56B"/><circle cx="50" cy="34" r="14" fill="#FFE0C8"/><path d="M36 31 Q50 15 64 31" fill="#8B5A3C"/><ellipse cx="50" cy="64" rx="26" ry="9" fill="#FFF" stroke="#6B4E42" stroke-width="2"/><circle cx="42" cy="63" r="6" fill="#6FE3C1"/><circle cx="58" cy="63" r="6" fill="#FF9EC4"/>`,
+            write_story: `<rect width="100" height="80" fill="#C6F6E8"/><rect x="0" y="54" width="100" height="26" fill="#E5B887"/><circle cx="42" cy="32" r="13" fill="#FFE0C8"/><path d="M29 29 Q42 14 55 29" fill="#6B4E42"/><rect x="28" y="50" width="44" height="22" rx="4" fill="#FFF" stroke="#6B4E42" stroke-width="2"/><path d="M70 56 L86 32" stroke="#FFD56B" stroke-width="6" stroke-linecap="round"/>`,
+            have_bath: `<rect width="100" height="80" fill="#E5D4FF"/><circle cx="24" cy="18" r="6" fill="#FFF" opacity="0.9"/><circle cx="78" cy="16" r="7" fill="#FFF" opacity="0.9"/><circle cx="50" cy="34" r="13" fill="#FFE0C8"/><rect x="14" y="44" width="72" height="28" rx="14" fill="#FFF" stroke="#7CCBFF" stroke-width="3"/><circle cx="74" cy="44" r="6" fill="#FFD56B"/>`,
+            ride_bike: `<rect width="100" height="80" fill="#CFEAFF"/><rect x="0" y="58" width="100" height="22" fill="#C6F6E8"/><circle cx="28" cy="60" r="11" fill="none" stroke="#6B4E42" stroke-width="3.5"/><circle cx="72" cy="60" r="11" fill="none" stroke="#6B4E42" stroke-width="3.5"/><path d="M28 60 L48 44 L72 60" fill="none" stroke="#FF9EC4" stroke-width="4"/><circle cx="48" cy="28" r="10" fill="#FFE0C8"/><path d="M38 25 Q48 14 58 25" fill="#FF9EC4"/>`,
+            do_homework: `<rect width="100" height="80" fill="#FFF4C2"/><rect x="0" y="54" width="100" height="26" fill="#E5B887"/><circle cx="50" cy="32" r="13" fill="#FFE0C8"/><path d="M37 29 Q50 15 63 29" fill="#6B4E42"/><rect x="24" y="48" width="52" height="22" rx="4" fill="#FFF" stroke="#7CCBFF" stroke-width="2.5"/>`,
+            play_soccer: `<rect width="100" height="80" fill="#FFD6E8"/><rect x="0" y="50" width="100" height="30" fill="#6FE3C1"/><circle cx="34" cy="32" r="12" fill="#FFE0C8"/><rect x="25" y="44" width="18" height="18" rx="5" fill="#FF9EC4"/><circle cx="70" cy="60" r="11" fill="#FFF" stroke="#6B4E42" stroke-width="2.5"/><circle cx="70" cy="60" r="4" fill="#6B4E42"/>`,
+            sing_song: `<rect width="100" height="80" fill="#FFE4F2"/><circle cx="44" cy="38" r="14" fill="#FFE0C8"/><path d="M30 35 Q44 18 58 35" fill="#8B5A3C"/><rect x="70" y="40" width="6" height="28" rx="3" fill="#6B4E42"/><circle cx="73" cy="36" r="8" fill="#B892FF"/><text x="14" y="28" font-size="18" fill="#F472B6">♪</text><text x="76" y="24" font-size="18" fill="#B892FF">♫</text>`,
+            read_book: `<rect width="100" height="80" fill="#CFEAFF"/><circle cx="50" cy="32" r="13" fill="#FFE0C8"/><path d="M37 29 Q50 15 63 29" fill="#8B5A3C"/><path d="M18 46 L50 52 L82 46 L82 72 L50 76 L18 72 Z" fill="#7CCBFF" stroke="#6B4E42" stroke-width="2.5"/>`,
+            wash_hands: `<rect width="100" height="80" fill="#C6F6E8"/><rect x="38" y="8" width="24" height="10" rx="4" fill="#94A3B8"/><path d="M50 18 V44" stroke="#7CCBFF" stroke-width="6" stroke-dasharray="5 3"/><ellipse cx="42" cy="56" rx="14" ry="9" fill="#FFE0C8"/><ellipse cx="58" cy="56" rx="14" ry="9" fill="#FFE0C8"/>`,
+            brush_teeth: `<rect width="100" height="80" fill="#E5D4FF"/><circle cx="50" cy="38" r="18" fill="#FFE0C8"/><rect x="38" y="42" width="24" height="8" rx="4" fill="#FFF" stroke="#6B4E42" stroke-width="1.5"/><path d="M56 46 L86 58" stroke="#6FE3C1" stroke-width="6" stroke-linecap="round"/>`,
+            watch_tv: `<rect width="100" height="80" fill="#FFF4C2"/><rect x="18" y="16" width="64" height="44" rx="8" fill="#7CCBFF" stroke="#6B4E42" stroke-width="3"/><rect x="24" y="22" width="52" height="32" rx="4" fill="#FFFDF7"/><text x="50" y="44" text-anchor="middle" font-size="18">⭐</text><rect x="42" y="60" width="16" height="8" fill="#6B4E42"/>`
+        };
+        const inner = arts[svgKey] || arts.buy_book;
+        return `<svg viewBox="0 0 100 80" class="w-full h-full rounded-lg">${inner}</svg>`;
+    }
+
+    function createChibiPlushHTML(animal, vocab, borderColor) {
+        const pal = {
+            bear:    { body: '#A5D8FF', earIn: '#D0EBFF', belly: '#E7F5FF' },
+            frog:    { body: '#96F2D7', earIn: '#C3FAE8', belly: '#E6FCF5' },
+            hippo:   { body: '#D0BFFF', earIn: '#E5DBFF', belly: '#F3F0FF' },
+            panda:   { body: '#FFFDF7', earIn: '#6B4E42', belly: '#FFFDF7' },
+            tiger:   { body: '#FFC078', earIn: '#FFE8CC', belly: '#FFF4E6' },
+            penguin: { body: '#74C0FC', earIn: '#A5D8FF', belly: '#FFFFFF' },
+            lion:    { body: '#FFE066', earIn: '#FFF3BF', belly: '#FFF9DB' },
+            bunny:   { body: '#FFBFD9', earIn: '#FFE3EE', belly: '#FFF0F6' },
+            cow:     { body: '#FFFDF7', earIn: '#FFBFD9', belly: '#FFE3EE' }
+        }[animal];
+
+        const stroke = '#6B4E42';
+        let ears = '';
+        if (animal === 'bunny') {
+            ears = `<ellipse cx="56" cy="24" rx="11" ry="26" transform="rotate(-10 56 24)" fill="${pal.body}" stroke="${stroke}" stroke-width="3"/>
+                    <ellipse cx="56" cy="25" rx="5.5" ry="17" transform="rotate(-10 56 25)" fill="${pal.earIn}"/>
+                    <ellipse cx="104" cy="24" rx="11" ry="26" transform="rotate(10 104 24)" fill="${pal.body}" stroke="${stroke}" stroke-width="3"/>
+                    <ellipse cx="104" cy="25" rx="5.5" ry="17" transform="rotate(10 104 25)" fill="${pal.earIn}"/>`;
+        } else if (animal === 'frog') {
+            ears = `<circle cx="54" cy="40" r="14" fill="${pal.body}" stroke="${stroke}" stroke-width="3"/>
+                    <circle cx="106" cy="40" r="14" fill="${pal.body}" stroke="${stroke}" stroke-width="3"/>`;
+        } else if (animal === 'lion') {
+            ears = `<circle cx="80" cy="64" r="46" fill="#FFB347" stroke="${stroke}" stroke-width="3.5" stroke-dasharray="12 5"/>
+                    <circle cx="48" cy="36" r="12" fill="${pal.body}" stroke="${stroke}" stroke-width="3"/>
+                    <circle cx="112" cy="36" r="12" fill="${pal.body}" stroke="${stroke}" stroke-width="3"/>`;
+        } else if (animal !== 'penguin') {
+            const ec = (animal === 'panda' || animal === 'cow') ? '#6B4E42' : pal.body;
+            ears = `<circle cx="48" cy="38" r="13" fill="${ec}" stroke="${stroke}" stroke-width="3"/>
+                    <circle cx="48" cy="38" r="6.5" fill="${pal.earIn}"/>
+                    <circle cx="112" cy="38" r="13" fill="${ec}" stroke="${stroke}" stroke-width="3"/>
+                    <circle cx="112" cy="38" r="6.5" fill="${pal.earIn}"/>`;
+        }
+
+        const eyeY = animal === 'frog' ? 40 : 64;
+        const e1 = animal === 'frog' ? 54 : 62;
+        const e2 = animal === 'frog' ? 106 : 98;
+
+        const cardContent = vocab.img
+            ? `<img src="${vocab.img}" alt="${vocab.word}" class="plush-card-img">`
+            : getDefaultSvgCard(vocab.svgKey);
+
+        return `<div class="plush-inner relative w-full h-full">
+            <svg viewBox="0 0 160 180" class="w-full h-full drop-shadow-[0_5px_6px_rgba(107,78,66,0.22)]">
+                <ellipse cx="80" cy="172" rx="44" ry="7" fill="rgba(107,78,66,0.16)"/>
+                <ellipse cx="52" cy="160" rx="15" ry="11" fill="${animal === 'panda' ? '#6B4E42' : pal.body}" stroke="${stroke}" stroke-width="3"/>
+                <ellipse cx="108" cy="160" rx="15" ry="11" fill="${animal === 'panda' ? '#6B4E42' : pal.body}" stroke="${stroke}" stroke-width="3"/>
+                <ellipse cx="80" cy="126" rx="42" ry="38" fill="${pal.body}" stroke="${stroke}" stroke-width="3"/>
+                ${ears}
+                <ellipse cx="80" cy="66" rx="38" ry="34" fill="${pal.body}" stroke="${stroke}" stroke-width="3"/>
+                ${animal === 'penguin' ? `<ellipse cx="80" cy="72" rx="28" ry="23" fill="#FFF"/>` : ''}
+                ${animal === 'panda' ? `<ellipse cx="62" cy="64" rx="11" ry="9" transform="rotate(-16 62 64)" fill="#6B4E42"/><ellipse cx="98" cy="64" rx="11" ry="9" transform="rotate(16 98 64)" fill="#6B4E42"/>` : ''}
+                ${animal === 'tiger' ? `<path d="M74 35 L80 44 L86 35" stroke="${stroke}" stroke-width="3.5" fill="none" stroke-linecap="round"/>` : ''}
+                <ellipse cx="48" cy="76" rx="8" ry="5" fill="#FF9EC4" opacity="0.7"/>
+                <ellipse cx="112" cy="76" rx="8" ry="5" fill="#FF9EC4" opacity="0.7"/>
+                <circle cx="${e1}" cy="${eyeY}" r="6.8" fill="#4A352C"/><circle cx="${e1 - 2}" cy="${eyeY - 2}" r="2.4" fill="#FFF"/>
+                <circle cx="${e2}" cy="${eyeY}" r="6.8" fill="#4A352C"/><circle cx="${e2 - 2}" cy="${eyeY - 2}" r="2.4" fill="#FFF"/>
+                <ellipse cx="80" cy="78" rx="15" ry="10" fill="${pal.belly}"/>
+                ${animal === 'penguin'
+                    ? `<polygon points="73,74 87,74 80,84" fill="#FFB347" stroke="${stroke}" stroke-width="1.5"/>`
+                    : `<ellipse cx="80" cy="75" rx="5" ry="3.5" fill="${stroke}"/><path d="M74 82 Q80 87 86 82" stroke="${stroke}" stroke-width="2.5" fill="none" stroke-linecap="round"/>`
+                }
+            </svg>
+            <div class="plush-card-frame" style="border-color: ${borderColor};">
+                ${cardContent}
+                ${state.showCardText ? `<div class="plush-card-caption">${vocab.word}</div>` : ''}
+            </div>
+        </div>`;
+    }
+
+    function createChibiClawSVG(team, dropPct = 0, open = 1) {
+        const isT1 = team === 1;
+        const main = isT1 ? '#7CCBFF' : '#FF9EC4';
+        const light = isT1 ? '#CFEAFF' : '#FFD6E8';
+        const wire = isT1 ? '#FFD56B' : '#B892FF';
+        const stroke = '#6B4E42';
+        const shaftH = 42 + dropPct * 195;
+        const spread = open ? 18 : 4;
+
+        // Đội 1 có tai gấu, Đội 2 có tai mèo trên hộp động cơ Chibi
+        const ears = isT1
+            ? `<circle cx="42" cy="2" r="9" fill="${main}" stroke="${stroke}" stroke-width="3"/><circle cx="98" cy="2" r="9" fill="${main}" stroke="${stroke}" stroke-width="3"/>`
+            : `<polygon points="34,8 42,-10 54,6" fill="${main}" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/><polygon points="106,8 98,-10 86,6" fill="${main}" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>`;
+
+        return `<svg viewBox="0 -14 140 ${shaftH + 128}" class="w-full overflow-visible drop-shadow-[0_5px_6px_rgba(107,78,66,0.2)]">
+            ${ears}
+            <rect x="32" y="0" width="76" height="34" rx="14" fill="${main}" stroke="${stroke}" stroke-width="3.5"/>
+            <rect x="40" y="5" width="60" height="10" rx="5" fill="${light}" opacity="0.7"/>
+            <!-- Mắt cười chibi trên hộp động cơ -->
+            <circle cx="56" cy="20" r="3.2" fill="${stroke}"/><circle cx="84" cy="20" r="3.2" fill="${stroke}"/>
+            <path d="M65 21 Q70 26 75 21" stroke="${stroke}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            <circle cx="48" cy="23" r="3.5" fill="#FF9EC4" opacity="0.65"/><circle cx="92" cy="23" r="3.5" fill="#FF9EC4" opacity="0.65"/>
+            <!-- Thanh đẩy pastel -->
+            <rect x="65" y="34" width="10" height="${shaftH}" fill="#FFFDF7" stroke="${stroke}" stroke-width="2.5"/>
+            <!-- Dây lò xo xoắn -->
+            <path d="M78 34 Q94 ${34 + shaftH * 0.25} 78 ${34 + shaftH * 0.5} Q94 ${34 + shaftH * 0.75} 78 ${34 + shaftH}" fill="none" stroke="${wire}" stroke-width="4" stroke-linecap="round"/>
+            <!-- Đầu càng kẹp -->
+            <g transform="translate(70, ${34 + shaftH})">
+                <rect x="-18" y="-4" width="36" height="24" rx="10" fill="${main}" stroke="${stroke}" stroke-width="3"/>
+                <rect x="-20" y="14" width="40" height="10" rx="5" fill="#FFD56B" stroke="${stroke}" stroke-width="2.5"/>
+                <path d="M-12 24 L${-36 - spread} 50 L${-20 - spread * 0.4} 82" fill="none" stroke="${stroke}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M-12 24 L${-36 - spread} 50 L${-20 - spread * 0.4} 82" fill="none" stroke="${light}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M12 24 L${36 + spread} 50 L${20 + spread * 0.4} 82" fill="none" stroke="${stroke}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M12 24 L${36 + spread} 50 L${20 + spread * 0.4} 82" fill="none" stroke="${light}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+        </svg>`;
+    }
+
+    function createShieldSVG(team) {
+        const isT1 = team === 1;
+        return `<svg viewBox="0 0 80 92" class="w-full h-full drop-shadow-[0_4px_8px_rgba(107,78,66,0.28)]">
+            <path d="M40 4 L74 16 V46 C74 68 58 82 40 88 C22 82 6 68 6 46 V16 Z" fill="${isT1 ? '#7CCBFF' : '#FF9EC4'}" stroke="#FFFFFF" stroke-width="5"/>
+            <path d="M40 9 L69 19 V46 C69 64 55 77 40 82 C25 77 11 64 11 46 V19 Z" fill="none" stroke="#FFD56B" stroke-width="3"/>
+            <text x="40" y="55" text-anchor="middle" font-size="34">${isT1 ? '🐯' : '🐮'}</text>
+        </svg>`;
+    }
+
+    // =========================================================================
+    // 5. HIỆU ỨNG PHÁO HOA NHIỀU TẦNG + TIM BAY + CONFETTI CANVAS
+    // =========================================================================
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    let fxParticles = [];
+
+    function resizeFxCanvas() {
+        const cab = document.getElementById('cabinet');
+        if (!cab) return;
+        fxCanvas.width = cab.clientWidth;
+        fxCanvas.height = cab.clientHeight;
+    }
+
+    function launchFirework(xPct, yPct, count = 44) {
+        const cx = (xPct / 100) * fxCanvas.width;
+        const cy = (yPct / 100) * fxCanvas.height;
+        const colors = ['#FF9EC4', '#FFD56B', '#6FE3C1', '#7CCBFF', '#B892FF', '#FFFFFF'];
+        const shapes = ['circle', 'star', 'heart', 'rect'];
+        for (let i = 0; i < count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 2.2 + Math.random() * 6.5;
+            fxParticles.push({
+                x: cx, y: cy,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd - 2.4,
+                size: 4 + Math.random() * 6,
+                color: colors[i % colors.length],
+                shape: shapes[i % shapes.length],
+                rot: Math.random() * 360,
+                vr: (Math.random() - 0.5) * 12,
+                life: 1
+            });
+        }
+    }
+
+    function tickFx() {
+        requestAnimationFrame(tickFx);
+        if (fxParticles.length === 0) return;
+        fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+        for (let i = fxParticles.length - 1; i >= 0; i--) {
+            const p = fxParticles[i];
+            p.x += p.vx; p.y += p.vy; p.vy += 0.14; p.rot += p.vr; p.life -= 0.015;
+            if (p.life <= 0) { fxParticles.splice(i, 1); continue; }
+            fxCtx.save();
+            fxCtx.globalAlpha = p.life;
+            fxCtx.translate(p.x, p.y);
+            fxCtx.rotate((p.rot * Math.PI) / 180);
+            fxCtx.fillStyle = p.color;
+            if (p.shape === 'circle') {
+                fxCtx.beginPath(); fxCtx.arc(0, 0, p.size * 0.65, 0, Math.PI * 2); fxCtx.fill();
+            } else if (p.shape === 'heart') {
+                const s = p.size * 0.7;
+                fxCtx.beginPath();
+                fxCtx.moveTo(0, s * 0.4);
+                fxCtx.bezierCurveTo(-s, -s * 0.4, -s * 0.6, -s * 1.2, 0, -s * 0.4);
+                fxCtx.bezierCurveTo(s * 0.6, -s * 1.2, s, -s * 0.4, 0, s * 0.4);
+                fxCtx.fill();
+            } else {
+                fxCtx.fillRect(-p.size, -p.size * 0.45, p.size * 2, p.size * 0.9);
+            }
+            fxCtx.restore();
+        }
+    }
+
+    // =========================================================================
+    // 6. LOGIC TRÒ CHƠI, CẦN GẮP & BOT AI
+    // =========================================================================
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+    function spawnPopup(xPct, yPct, html) {
+        const el = document.createElement('div');
+        el.className = 'chibi-popup';
+        el.style.left = `${xPct}%`;
+        el.style.top = `${yPct}%`;
+        el.innerHTML = html;
+        document.getElementById('fx-layer').appendChild(el);
+        setTimeout(() => el.remove(), 1400);
+    }
+
+    function renderClaws() {
+        [1, 2].forEach(t => {
+            const c = state.claws[t];
+            const el = document.getElementById(`claw-${t}`);
+            if (!el) return;
+            el.style.left = `${c.x}%`;
+            el.innerHTML = createChibiClawSVG(t, c.dropPct, c.open);
+        });
+        const s1 = state.claws[1].slotIdx, s2 = state.claws[2].slotIdx;
+        state.slots.forEach(s => {
+            if (!s.el) return;
+            s.el.classList.remove('aim-t1', 'aim-t2', 'aim-both');
+            if (s.removed) return;
+            if (s.id === s1 && s.id === s2) s.el.classList.add('aim-both');
+            else if (s.id === s1) s.el.classList.add('aim-t1');
+            else if (s.id === s2) s.el.classList.add('aim-t2');
+        });
+    }
+
+    function setupRound() {
+        state.roundSolvedBy = 0;
+        state.roundAdvancing = false;
+        state.timeLeft = state.roundTime;
+        state.totalRounds = state.roundsSetting === 'all' ? state.vocabList.length : parseInt(state.roundsSetting, 10);
+
+        const target = state.vocabList[(state.round - 1) % state.vocabList.length];
+        state.targetVocab = target;
+        document.getElementById('prompt-word').textContent = target.word;
+        const viEl = document.getElementById('prompt-vi');
+        if (target.vi) { viEl.textContent = target.vi; viEl.classList.remove('hidden'); }
+        else { viEl.classList.add('hidden'); }
+        document.getElementById('round-display').textContent = `${state.round} / ${state.totalRounds}`;
+        updateTimerUI();
+
+        // Luôn đặt đúng 2 tranh đáp án (1 bên trái, 1 bên phải) để 2 đội đua công bằng
+        const leftTargetIdx = [0, 3, 4][Math.floor(Math.random() * 3)];
+        const rightTargetIdx = [2, 7, 8][Math.floor(Math.random() * 3)];
+        const others = state.vocabList.filter(v => v.id !== target.id).sort(() => Math.random() - 0.5);
+        const pool = others.length > 0 ? others : [target];
+        let oIdx = 0;
+
+        const layer = document.getElementById('plushies-layer');
+        layer.innerHTML = '';
+        state.slots = SLOT_LAYOUT.map(cfg => {
+            const isTarget = (cfg.id === leftTargetIdx || cfg.id === rightTargetIdx);
+            const vocab = isTarget ? target : pool[oIdx++ % pool.length];
+            const el = document.createElement('div');
+            el.className = `plush-item ${cfg.row === 0 ? 'back-row' : 'front-row'} idle-bob`;
+            el.style.left = `${cfg.x}%`;
+            el.style.top = `${cfg.y}%`;
+            el.innerHTML = createChibiPlushHTML(cfg.animal, vocab, cfg.border);
+            el.addEventListener('click', () => {
+                if (!state.playing) startGame();
+                moveClawToSlot(1, cfg.id);
+                triggerGrab(1);
+            });
+            layer.appendChild(el);
+            return { ...cfg, vocab, isTarget, removed: false, el };
+        });
+
+        state.claws[1] = { team: 1, slotIdx: 4, x: SLOT_LAYOUT[4].x, dropPct: 0, open: 1, busy: false };
+        state.claws[2] = { team: 2, slotIdx: 2, x: SLOT_LAYOUT[2].x, dropPct: 0, open: 1, busy: false };
+        renderClaws();
+
+        if (state.autoSpeak) speakEnglish(target.word);
+        sendNet({ type: 'SYNC', word: target.word, scores: state.scores });
+    }
+
+    function moveClawDir(team, dir) {
+        const c = state.claws[team];
+        if (!c || c.busy) return;
+        const cur = SLOT_LAYOUT[c.slotIdx];
+        let nextIdx = c.slotIdx;
+        if (dir === 'left') {
+            const list = SLOT_LAYOUT.filter(s => s.row === cur.row && s.col < cur.col);
+            if (list.length) nextIdx = list[list.length - 1].id;
+        } else if (dir === 'right') {
+            const list = SLOT_LAYOUT.filter(s => s.row === cur.row && s.col > cur.col);
+            if (list.length) nextIdx = list[0].id;
+        } else if (dir === 'up' && cur.row === 1) {
+            const back = SLOT_LAYOUT.filter(s => s.row === 0);
+            nextIdx = back.reduce((b, s) => Math.abs(s.x - cur.x) < Math.abs(b.x - cur.x) ? s : b, back[0]).id;
+        } else if (dir === 'down' && cur.row === 0) {
+            const front = SLOT_LAYOUT.filter(s => s.row === 1);
+            nextIdx = front.reduce((b, s) => Math.abs(s.x - cur.x) < Math.abs(b.x - cur.x) ? s : b, front[0]).id;
+        }
+        if (nextIdx !== c.slotIdx) moveClawToSlot(team, nextIdx);
+    }
+
+    function moveClawToSlot(team, slotIdx) {
+        const c = state.claws[team];
+        if (!c || c.busy) return;
+        c.slotIdx = slotIdx;
+        c.x = SLOT_LAYOUT[slotIdx].x;
+        audio.playMove();
+        renderClaws();
+    }
+
+    function animProgress(dur, onStep, onDone) {
+        const t0 = performance.now();
+        const run = now => {
+            const p = Math.min(1, (now - t0) / dur);
+            onStep(p);
+            if (p < 1) requestAnimationFrame(run);
+            else if (onDone) onDone();
+        };
+        requestAnimationFrame(run);
+    }
+
+    function triggerGrab(team) {
+        if (!state.playing) return;
+        const c = state.claws[team];
+        if (!c || c.busy) return;
+        const slot = state.slots[c.slotIdx];
+        if (!slot || slot.removed) return;
+
+        c.busy = true;
+        c.open = 1;
+        audio.playDescend();
+        const targetDrop = slot.row === 0 ? 0.42 : 0.78;
+
+        animProgress(330, p => {
+            c.dropPct = p * targetDrop;
+            renderClaws();
+        }, () => {
+            c.open = 0;
+            audio.playClamp();
+            renderClaws();
+
+            setTimeout(() => {
+                if (slot.isTarget && !slot.removed) {
+                    slot.removed = true;
+                    slot.el.classList.remove('idle-bob');
+                    slot.el.classList.add('grabbed');
+
+                    const isFastest = state.roundSolvedBy === 0;
+                    if (isFastest) state.roundSolvedBy = team;
+                    const pts = isFastest ? 20 : 10;
+                    state.scores[team] += pts;
+                    state.streaks[team]++;
+                    state.prizes[team]++;
+                    updateHudScores(team);
+
+                    audio.playCorrect(isFastest);
+                    audio.playFirework();
+                    launchFirework(slot.x, slot.y - 10, 48);
+                    speakEnglish(slot.vocab.word);
+
+                    spawnPopup(slot.x, slot.y - 14,
+                        `<div class="fastest-badge text-lg sm:text-3xl">+${pts} ${isFastest ? '⚡ FASTEST!' : '✨ GREAT!'}</div>`
+                    );
+                    sendNet({ type: 'SYNC', word: state.targetVocab.word, scores: state.scores });
+
+                    audio.playLift();
+                    const startY = slot.y;
+                    animProgress(370, p => {
+                        c.dropPct = targetDrop * (1 - p);
+                        slot.el.style.top = `${startY - p * (slot.row === 0 ? 18 : 34)}%`;
+                        renderClaws();
+                    }, () => {
+                        const startX = c.x;
+                        const chuteX = team === 1 ? 11.5 : 88.5;
+                        animProgress(410, p => {
+                            c.x = startX + (chuteX - startX) * p;
+                            slot.el.style.left = `${c.x}%`;
+                            renderClaws();
+                        }, () => {
+                            c.open = 1;
+                            audio.playPlop();
+                            renderClaws();
+                            slot.el.style.transition = 'top 0.34s ease-in, opacity 0.34s ease-in, transform 0.34s ease-in';
+                            slot.el.style.top = '78%';
+                            slot.el.style.opacity = '0';
+                            slot.el.style.transform = 'translate(-50%, -50%) scale(0.35)';
+                            setTimeout(() => {
+                                c.busy = false;
+                                c.x = SLOT_LAYOUT[c.slotIdx].x;
+                                renderClaws();
+                                if (!state.roundAdvancing) {
+                                    state.roundAdvancing = true;
+                                    setTimeout(advanceRound, 1150);
+                                }
+                            }, 350);
+                        });
+                    });
+                } else {
+                    audio.playWrong();
+                    state.streaks[team] = 0;
+                    updateHudScores();
+                    const clawEl = document.getElementById(`claw-${team}`);
+                    clawEl.classList.add('shaking');
+                    spawnPopup(slot.x, slot.y - 14,
+                        `<div class="px-3.5 py-1 rounded-full bg-[#FF9EC4] border-3 border-white text-white text-xs sm:text-base shadow-lg">😅 OOPS! TRY AGAIN!</div>`
+                    );
+                    setTimeout(() => {
+                        clawEl.classList.remove('shaking');
+                        c.open = 1;
+                        animProgress(280, p => {
+                            c.dropPct = targetDrop * (1 - p);
+                            renderClaws();
+                        }, () => { c.busy = false; });
+                    }, 360);
+                }
+            }, 130);
+        });
+    }
+
+    function advanceRound() {
+        if (!state.playing) return;
+        if (state.round >= state.totalRounds) {
+            state.playing = false;
+            clearInterval(timerId);
+            audio.stopBGM();
+            audio.playVictory();
+            audio.playFirework();
+            launchFirework(28, 34, 60);
+            launchFirework(72, 34, 60);
+            setTimeout(() => { audio.playFirework(); launchFirework(50, 26, 70); }, 450);
+
+            const s1 = state.scores[1], s2 = state.scores[2];
+            document.getElementById('vic-title').textContent = s1 > s2 ? '🏆 TEAM 1 WINS!' : (s2 > s1 ? '🏆 TEAM 2 WINS!' : "🤝 IT'S A TIE!");
+            document.getElementById('vic-s1').textContent = `${s1} pts`;
+            document.getElementById('vic-s2').textContent = `${s2} pts`;
+            document.getElementById('modal-victory').classList.remove('hidden');
+            document.getElementById('btn-play-pause').textContent = '▶ START';
+            return;
+        }
+        state.round++;
+        setupRound();
+    }
+
+    let timerId = null, botId = null;
+
+    function updateTimerUI() {
+        const m = String(Math.floor(state.timeLeft / 60)).padStart(2, '0');
+        const s = String(state.timeLeft % 60).padStart(2, '0');
+        const el = document.getElementById('timer-display');
+        el.textContent = `${m}:${s}`;
+        el.style.color = state.timeLeft <= 5 ? '#E11D48' : '#6B4E42';
+    }
+
+    function updateHudScores(bumpedTeam = 0) {
+        const el1 = document.getElementById('score-t1');
+        const el2 = document.getElementById('score-t2');
+        el1.innerHTML = `${state.scores[1]} <span class="text-xs text-sky-600">pts</span>`;
+        el2.innerHTML = `${state.scores[2]} <span class="text-xs text-pink-500">pts</span>`;
+        if (bumpedTeam === 1) { el1.classList.remove('score-pop'); void el1.offsetWidth; el1.classList.add('score-pop'); }
+        if (bumpedTeam === 2) { el2.classList.remove('score-pop'); void el2.offsetWidth; el2.classList.add('score-pop'); }
+
+        document.getElementById('crown-1').classList.toggle('hidden', !(state.scores[1] > state.scores[2]));
+        document.getElementById('crown-2').classList.toggle('hidden', !(state.scores[2] > state.scores[1]));
+        document.getElementById('chute-1-count').textContent = `🎁 ${state.prizes[1]}`;
+        document.getElementById('chute-2-count').textContent = `🎁 ${state.prizes[2]}`;
+        document.getElementById('streak-t1').textContent = state.streaks[1] >= 2 ? `🔥 ${state.streaks[1]}x Fastest streak!` : 'Ready!';
+        document.getElementById('streak-t2').textContent = state.streaks[2] >= 2 ? `🔥 ${state.streaks[2]}x Streak!` : (state.botEnabled ? 'Bot AI Active' : 'Ready!');
+        document.getElementById('pcount-1').textContent = state.players[1];
+        document.getElementById('pcount-2').textContent = state.players[2];
+    }
+
+    function startGame() {
+        audio.unlock();
+        state.playing = true;
+        document.getElementById('btn-play-pause').textContent = '⏸ PAUSE';
+        audio.startBGM();
+
+        if (timerId) clearInterval(timerId);
+        timerId = setInterval(() => {
+            if (!state.playing) return;
+            state.timeLeft--;
+            updateTimerUI();
+            if (state.timeLeft > 0 && state.timeLeft <= 5) audio.playTick();
+            if (state.timeLeft <= 0) advanceRound();
+        }, 1000);
+
+        if (botId) clearInterval(botId);
+        botId = setInterval(() => {
+            if (!state.playing || !state.botEnabled) return;
+            const c2 = state.claws[2];
+            if (c2.busy) return;
+            const targetSlot = state.slots.find(s => s.isTarget && !s.removed && s.x >= 50) || state.slots.find(s => s.isTarget && !s.removed);
+            if (!targetSlot) return;
+            if (c2.slotIdx === targetSlot.id) triggerGrab(2);
+            else {
+                const cur = SLOT_LAYOUT[c2.slotIdx];
+                if (cur.row !== targetSlot.row) moveClawDir(2, targetSlot.row === 0 ? 'up' : 'down');
+                else moveClawDir(2, targetSlot.x > cur.x ? 'right' : 'left');
+            }
+        }, 1250);
+    }
+
+    // =========================================================================
+    // 7. STUDIO GIÁO VIÊN: NÉN ẢNH, BULK UPLOAD, EXPORT/IMPORT JSON & STORAGE
+    // =========================================================================
+    function compressImageFile(file, maxSize = 320) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = e => {
+                const img = new Image();
+                img.onload = () => {
+                    const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+                    const c = document.createElement('canvas');
+                    c.width = Math.max(1, Math.round(img.width * scale));
+                    c.height = Math.max(1, Math.round(img.height * scale));
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    resolve(c.toDataURL('image/jpeg', 0.78));
+                };
+                img.onerror = reject;
+                img.src = e.target.result;
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function filenameToWord(filename) {
+        return filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'new word';
+    }
+
+    let draftVocab = [];
+
+    function renderStudioList() {
+        document.getElementById('studio-count').textContent = draftVocab.length;
+        const wrap = document.getElementById('studio-word-list');
+        wrap.innerHTML = draftVocab.map((item, idx) => `
+            <div class="flex items-center gap-2 p-2 rounded-2xl bg-white border-2 border-pink-100 shadow-sm">
+                <label class="w-12 h-12 rounded-xl overflow-hidden border-2 border-sky-200 bg-sky-50 flex items-center justify-center shrink-0 cursor-pointer relative" title="Click to replace image">
+                    ${item.img ? `<img src="${item.img}" class="w-full h-full object-cover">` : getDefaultSvgCard(item.svgKey)}
+                    <input type="file" accept="image/*" data-img-idx="${idx}" class="single-img-input hidden">
+                </label>
+                <input type="text" data-word-idx="${idx}" value="${item.word.replace(/"/g, '&quot;')}" placeholder="English phrase..." class="studio-word-inp flex-1 min-w-0 rounded-xl px-2.5 py-1.5 bg-[#FFFDF7] border border-pink-200 font-extrabold text-xs">
+                <input type="text" data-vi-idx="${idx}" value="${(item.vi || '').replace(/"/g, '&quot;')}" placeholder="Hint / Subtitle (optional)" class="studio-vi-inp w-28 sm:w-36 rounded-xl px-2 py-1.5 bg-[#FFFDF7] border border-sky-200 font-bold text-xs">
+                <button type="button" data-speak-idx="${idx}" class="studio-speak btn-chibi w-8 h-8 rounded-xl bg-[#CFEAFF] text-sm shrink-0" title="Listen">🔊</button>
+                <button type="button" data-del-idx="${idx}" class="studio-del btn-chibi w-8 h-8 rounded-xl bg-rose-100 text-rose-600 font-black text-xs shrink-0" title="Delete">✕</button>
+            </div>
+        `).join('');
+
+        wrap.querySelectorAll('.studio-word-inp').forEach(inp => {
+            inp.addEventListener('input', () => { draftVocab[inp.dataset.wordIdx].word = inp.value; });
+        });
+        wrap.querySelectorAll('.studio-vi-inp').forEach(inp => {
+            inp.addEventListener('input', () => { draftVocab[inp.dataset.viIdx].vi = inp.value; });
+        });
+        wrap.querySelectorAll('.studio-speak').forEach(btn => {
+            btn.addEventListener('click', () => speakEnglish(draftVocab[btn.dataset.speakIdx].word));
+        });
+        wrap.querySelectorAll('.studio-del').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (draftVocab.length <= 2) return showToast('⚠️ Please keep at least 2 words!');
+                draftVocab.splice(parseInt(btn.dataset.delIdx, 10), 1);
+                renderStudioList();
+            });
+        });
+        wrap.querySelectorAll('.single-img-input').forEach(inp => {
+            inp.addEventListener('change', async () => {
+                const f = inp.files && inp.files[0];
+                if (!f) return;
+                const dataUrl = await compressImageFile(f);
+                draftVocab[inp.dataset.imgIdx].img = dataUrl;
+                renderStudioList();
+            });
+        });
+    }
+
+    function saveStorage() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                vocabList: state.vocabList,
+                roundsSetting: state.roundsSetting,
+                roundTime: state.roundTime,
+                showCardText: state.showCardText,
+                autoSpeak: state.autoSpeak
+            }));
+        } catch (e) {
+            showToast('⚠️ Storage is full — use "📤 Export JSON" to save large image packs!');
+        }
+    }
+
+    function loadStorage() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return;
+            const d = JSON.parse(raw);
+            if (Array.isArray(d.vocabList) && d.vocabList.length >= 2) state.vocabList = d.vocabList;
+            if (d.roundsSetting) state.roundsSetting = d.roundsSetting;
+            if (typeof d.roundTime === 'number') state.roundTime = d.roundTime;
+            if (typeof d.showCardText === 'boolean') state.showCardText = d.showCardText;
+            if (typeof d.autoSpeak === 'boolean') state.autoSpeak = d.autoSpeak;
+        } catch (e) {}
+    }
+
+    // =========================================================================
+    // 8. ĐỒNG BỘ ĐIỆN THOẠI & SỰ KIỆN GIAO DIỆN
+    // =========================================================================
+    function handleHostNet(msg) {
+        if (msg.type === 'JOIN' && (msg.team === 1 || msg.team === 2)) {
+            state.players[msg.team]++;
+            if (msg.team === 2 && state.botEnabled) {
+                state.botEnabled = false;
+                document.getElementById('btn-bot-toggle').textContent = '🤖 Bot: OFF';
+            }
+            updateHudScores();
+            audio.playClick();
+            showToast(`📱 ${msg.name || 'Student'} joined Team ${msg.team}!`);
+            sendNet({ type: 'ACK', team: msg.team, word: state.targetVocab.word, scores: state.scores });
+        } else if (msg.type === 'MOVE' && (msg.team === 1 || msg.team === 2)) {
+            moveClawDir(msg.team, msg.dir);
+        } else if (msg.type === 'GRAB' && (msg.team === 1 || msg.team === 2)) {
+            if (!state.playing) startGame();
+            triggerGrab(msg.team);
+        }
+    }
+
+    function handleControllerNet(msg) {
+        if (msg.type === 'ACK' && msg.team === CTRL_TEAM) {
+            document.getElementById('ctrl-conn').textContent = '🟢 Connected to classroom screen!';
+            document.getElementById('ctrl-conn').className = 'text-xs font-extrabold text-emerald-600';
+            if (msg.word) document.getElementById('ctrl-word').textContent = msg.word;
+            if (msg.scores) document.getElementById('ctrl-score').textContent = msg.scores[CTRL_TEAM] || 0;
+        } else if (msg.type === 'SYNC') {
+            if (msg.word) document.getElementById('ctrl-word').textContent = msg.word;
+            if (msg.scores) document.getElementById('ctrl-score').textContent = msg.scores[CTRL_TEAM] || 0;
+        }
+    }
+
+    function setupControllerView() {
+        document.getElementById('cabinet').classList.add('hidden');
+        document.getElementById('controller-view').classList.remove('hidden');
+        document.getElementById('ctrl-room').textContent = state.roomCode;
+
+        const isT1 = CTRL_TEAM === 1;
+        document.getElementById('ctrl-icon').textContent = isT1 ? '🐯' : '🐮';
+        document.getElementById('ctrl-team-title').textContent = isT1 ? 'TEAM 1 — BLUE CLAW' : 'TEAM 2 — PINK CLAW';
+        document.getElementById('ctrl-team-title').className = `font-chibi text-base font-bold ${isT1 ? 'text-sky-700' : 'text-pink-600'}`;
+        document.getElementById('btn-ctrl-grab').style.background = isT1
+            ? 'linear-gradient(135deg, #7CCBFF, #38BDF8)'
+            : 'linear-gradient(135deg, #FF9EC4, #F472B6)';
+
+        document.getElementById('btn-ctrl-join').addEventListener('click', () => {
+            audio.unlock(); audio.playClick();
+            const name = document.getElementById('ctrl-name').value.trim() || `Team ${CTRL_TEAM} Player`;
+            sendNet({ type: 'JOIN', team: CTRL_TEAM, name });
+            document.getElementById('ctrl-join-row').classList.add('hidden');
+        });
+
+        document.querySelectorAll('.ctrl-dir').forEach(btn => {
+            btn.addEventListener('pointerdown', e => {
+                e.preventDefault(); audio.unlock(); audio.playMove();
+                sendNet({ type: 'MOVE', team: CTRL_TEAM, dir: btn.dataset.dir });
+            });
+        });
+
+        document.getElementById('btn-ctrl-grab').addEventListener('pointerdown', e => {
+            e.preventDefault(); audio.unlock(); audio.playDescend();
+            if (navigator.vibrate) navigator.vibrate(40);
+            sendNet({ type: 'GRAB', team: CTRL_TEAM });
+        });
+
+        setTimeout(() => sendNet({ type: 'JOIN', team: CTRL_TEAM, name: `Team ${CTRL_TEAM} Player` }), 900);
+    }
+
+    function renderQRCodes() {
+        document.getElementById('qr-room-code').textContent = state.roomCode;
+        const base = window.location.origin + window.location.pathname;
+        [1, 2].forEach(t => {
+            const box = document.getElementById(`qr-box-${t}`);
+            box.innerHTML = '';
+            if (typeof QRCode !== 'undefined') {
+                new QRCode(box, { text: `${base}?mode=controller&room=${state.roomCode}&team=${t}`, width: 132, height: 132, colorDark: '#5C3D31', colorLight: '#ffffff' });
+            }
+        });
+    }
+
+    function setupHostEvents() {
+        document.getElementById('shield-t1').innerHTML = createShieldSVG(1);
+        document.getElementById('shield-t2').innerHTML = createShieldSVG(2);
+
+        document.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                audio.playClick();
+                document.getElementById(btn.dataset.close).classList.add('hidden');
+            });
+        });
+
+        // Studio Từ vựng & Ảnh
+        document.getElementById('btn-open-studio').addEventListener('click', () => {
+            audio.playClick();
+            draftVocab = JSON.parse(JSON.stringify(state.vocabList));
+            document.getElementById('set-rounds').value = state.roundsSetting;
+            document.getElementById('set-time').value = state.roundTime;
+            document.getElementById('set-show-text').checked = state.showCardText;
+            document.getElementById('set-auto-speak').checked = state.autoSpeak;
+            renderStudioList();
+            document.getElementById('modal-studio').classList.remove('hidden');
+        });
+
+        document.getElementById('bulk-image-input').addEventListener('change', async e => {
+            const files = Array.from(e.target.files || []);
+            if (!files.length) return;
+            for (const f of files) {
+                try {
+                    const dataUrl = await compressImageFile(f);
+                    draftVocab.push({
+                        id: 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                        word: filenameToWord(f.name),
+                        vi: '',
+                        img: dataUrl,
+                        svgKey: 'buy_book'
+                    });
+                } catch (err) {}
+            }
+            e.target.value = '';
+            renderStudioList();
+            showToast(`🖼️ Uploaded ${files.length} image(s)!`);
+        });
+
+        document.getElementById('btn-add-word').addEventListener('click', () => {
+            audio.playClick();
+            draftVocab.unshift({ id: 'w_' + Date.now(), word: 'new word', vi: '', img: null, svgKey: 'buy_book' });
+            renderStudioList();
+        });
+
+        document.getElementById('btn-reset-default').addEventListener('click', () => {
+            audio.playClick();
+            draftVocab = JSON.parse(JSON.stringify(DEFAULT_VOCAB));
+            renderStudioList();
+            showToast('🔄 Restored 12 default words!');
+        });
+
+        document.getElementById('btn-export-json').addEventListener('click', () => {
+            const blob = new Blob([JSON.stringify({ vocabList: draftVocab }, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'chibi_claw_vocab.json';
+            a.click();
+            showToast('📤 Exported JSON backup!');
+        });
+
+        document.getElementById('import-json-input').addEventListener('change', e => {
+            const f = e.target.files && e.target.files[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = ev => {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    const list = Array.isArray(parsed) ? parsed : parsed.vocabList;
+                    if (Array.isArray(list) && list.length >= 2) {
+                        draftVocab = list;
+                        renderStudioList();
+                        showToast(`📥 Imported ${list.length} words!`);
+                    }
+                } catch (err) { showToast('⚠️ Invalid JSON file!'); }
+            };
+            r.readAsText(f);
+            e.target.value = '';
+        });
+
+        document.getElementById('btn-save-studio').addEventListener('click', () => {
+            audio.playClick();
+            const cleaned = draftVocab.filter(v => v.word && v.word.trim());
+            if (cleaned.length < 2) return showToast('⚠️ Please enter at least 2 words!');
+            state.vocabList = cleaned;
+            state.roundsSetting = document.getElementById('set-rounds').value;
+            state.roundTime = Math.max(15, Math.min(60, parseInt(document.getElementById('set-time').value, 10) || 45));
+            state.showCardText = document.getElementById('set-show-text').checked;
+            state.autoSpeak = document.getElementById('set-auto-speak').checked;
+            state.round = 1;
+            saveStorage();
+            setupRound();
+            document.getElementById('modal-studio').classList.add('hidden');
+            showToast(`💾 Saved ${cleaned.length} words & images!`);
+        });
+
+        document.getElementById('btn-add-word').addEventListener('click', () => {
+            audio.playClick();
+            draftVocab.unshift({ id: 'w_' + Date.now(), word: 'new word', vi: '', img: null, svgKey: 'buy_book' });
+            renderStudioList();
+        });
+
+        document.getElementById('btn-reset-default').addEventListener('click', () => {
+            audio.playClick();
+            draftVocab = JSON.parse(JSON.stringify(DEFAULT_VOCAB));
+            renderStudioList();
+            showToast('🔄 Đã khôi phục bộ mẫu 12 từ!');
+        });
+
+        document.getElementById('btn-export-json').addEventListener('click', () => {
+            const blob = new Blob([JSON.stringify({ vocabList: draftVocab }, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'may_gap_thu_vocab.json';
+            a.click();
+            showToast('📤 Đã xuất file JSON sao lưu!');
+        });
+
+        document.getElementById('import-json-input').addEventListener('change', e => {
+            const f = e.target.files && e.target.files[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = ev => {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    const list = Array.isArray(parsed) ? parsed : parsed.vocabList;
+                    if (Array.isArray(list) && list.length >= 2) {
+                        draftVocab = list;
+                        renderStudioList();
+                        showToast(`📥 Đã nhập ${list.length} từ vựng!`);
+                    }
+                } catch (err) { showToast('⚠️ File JSON không hợp lệ!'); }
+            };
+            r.readAsText(f);
+            e.target.value = '';
+        });
+
+        document.getElementById('btn-save-studio').addEventListener('click', () => {
+            audio.playClick();
+            const cleaned = draftVocab.filter(v => v.word && v.word.trim());
+            if (cleaned.length < 2) return showToast('⚠️ Cần ít nhất 2 từ vựng có chữ!');
+            state.vocabList = cleaned;
+            state.roundsSetting = document.getElementById('set-rounds').value;
+            state.roundTime = Math.max(15, Math.min(60, parseInt(document.getElementById('set-time').value, 10) || 45));
+            state.showCardText = document.getElementById('set-show-text').checked;
+            state.autoSpeak = document.getElementById('set-auto-speak').checked;
+            state.round = 1;
+            saveStorage();
+            setupRound();
+            document.getElementById('modal-studio').classList.add('hidden');
+            showToast(`💾 Đã lưu ${cleaned.length} từ vựng & hình ảnh!`);
+        });
+
+        // Modal Âm thanh
+        document.getElementById('btn-open-audio').addEventListener('click', () => {
+            audio.playClick();
+            document.getElementById('modal-audio').classList.remove('hidden');
+        });
+        document.getElementById('chk-bgm').addEventListener('change', e => {
+            state.bgmOn = e.target.checked;
+            if (state.bgmOn && state.playing) audio.startBGM();
+            else audio.stopBGM();
+        });
+        document.getElementById('chk-sfx').addEventListener('change', e => { state.sfxOn = e.target.checked; });
+        document.getElementById('vol-slider').addEventListener('input', e => {
+            document.getElementById('vol-label').textContent = `${e.target.value}%`;
+            audio.setVolume(parseInt(e.target.value, 10) / 100);
+        });
+        document.getElementById('custom-mp3-input').addEventListener('change', e => {
+            const f = e.target.files && e.target.files[0];
+            if (!f) return;
+            audio.loadCustomMp3(f);
+            document.getElementById('custom-mp3-name').textContent = `Loaded: ${f.name}`;
+            showToast(`🎵 Loaded custom track: ${f.name}`);
+        });
+
+        // Modal QR
+        document.getElementById('btn-open-qr').addEventListener('click', () => {
+            audio.playClick();
+            renderQRCodes();
+            document.getElementById('modal-qr').classList.remove('hidden');
+        });
+        [1, 2].forEach(t => {
+            document.getElementById(`btn-test-phone-${t}`).addEventListener('click', () => {
+                window.open(`${window.location.origin}${window.location.pathname}?mode=controller&room=${state.roomCode}&team=${t}`, '_blank', 'width=410,height=640');
+            });
+        });
+        document.getElementById('btn-new-room').addEventListener('click', () => {
+            state.roomCode = genRoomCode();
+            initNet();
+            renderQRCodes();
+            showToast(`🔄 New room code: ${state.roomCode}`);
+        });
+
+        // Main Game Controls
+        document.getElementById('btn-speak').addEventListener('click', () => speakEnglish(state.targetVocab.word));
+        document.getElementById('btn-play-pause').addEventListener('click', () => {
+            audio.playClick();
+            if (state.playing) {
+                state.playing = false;
+                audio.stopBGM();
+                document.getElementById('btn-play-pause').textContent = '▶ RESUME';
+            } else {
+                startGame();
+            }
+        });
+        document.getElementById('btn-next-round').addEventListener('click', () => {
+            audio.playClick();
+            if (!state.playing) startGame();
+            advanceRound();
+        });
+        document.getElementById('btn-bot-toggle').addEventListener('click', () => {
+            audio.playClick();
+            state.botEnabled = !state.botEnabled;
+            document.getElementById('btn-bot-toggle').textContent = state.botEnabled ? '🤖 Bot: ON' : '🤖 Bot: OFF';
+            updateHudScores();
+        });
+        document.getElementById('btn-play-again').addEventListener('click', () => {
+            audio.playClick();
+            document.getElementById('modal-victory').classList.add('hidden');
+            state.round = 1;
+            state.scores = { 1: 0, 2: 0 };
+            state.streaks = { 1: 0, 2: 0 };
+            state.prizes = { 1: 0, 2: 0 };
+            updateHudScores();
+            setupRound();
+            startGame();
+        });
+
+        // Phím bàn phím máy tính
+        window.addEventListener('keydown', e => {
+            if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+            if (e.code === 'KeyA') moveClawDir(1, 'left');
+            else if (e.code === 'KeyD') moveClawDir(1, 'right');
+            else if (e.code === 'KeyW') moveClawDir(1, 'up');
+            else if (e.code === 'KeyS') moveClawDir(1, 'down');
+            else if (e.code === 'Space') { e.preventDefault(); if (!state.playing) startGame(); triggerGrab(1); }
+            else if (e.code === 'ArrowLeft') moveClawDir(2, 'left');
+            else if (e.code === 'ArrowRight') moveClawDir(2, 'right');
+            else if (e.code === 'ArrowUp') moveClawDir(2, 'up');
+            else if (e.code === 'ArrowDown') moveClawDir(2, 'down');
+            else if (e.code === 'Enter') { e.preventDefault(); if (!state.playing) startGame(); triggerGrab(2); }
+        });
+
+        window.addEventListener('resize', resizeFxCanvas);
+    }
+
+    window.onload = () => {
+        loadStorage();
+        initNet();
+        if (IS_CONTROLLER) {
+            setupControllerView();
+        } else {
+            resizeFxCanvas();
+            setupHostEvents();
+            updateHudScores();
+            setupRound();
+            tickFx();
+        }
+    };
+})();
+</script>
+</body>
+</html>
